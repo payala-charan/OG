@@ -1,0 +1,67 @@
+<% content_for :title, @team_view ? "Team Task Logs" : "My Task Logs" %>
+<%= render "styles" %>
+
+<div class="dt-page">
+  <%= render "nav", active: (@team_view ? :team : :mine) %>
+
+  <%= form_with url: daily_tasks_path, method: :get, local: true, class: "dt-filters" do %>
+    <% if @team_view %>
+      <%= hidden_field_tag :view, "team" %>
+      <div class="dt-field">
+        <label for="user_id">User</label>
+        <%= select_tag :user_id, options_from_collection_for_select(@users, :id, :email, @selected_user_id), include_blank: "All users" %>
+      </div>
+    <% end %>
+    <div class="dt-field">
+      <label for="from">From</label>
+      <%= date_field_tag :from, @date_from %>
+    </div>
+    <div class="dt-field">
+      <label for="to">To</label>
+      <%= date_field_tag :to, @date_to %>
+    </div>
+    <div class="dt-field">
+      <label for="category">Category</label>
+      <%= select_tag :category, options_for_select(DailyTask::CATEGORIES.invert, @selected_category), include_blank: "All" %>
+    </div>
+    <div class="dt-field">
+      <label for="work_session">Session</label>
+      <%= select_tag :work_session, options_for_select(DailyTask::WORK_SESSIONS.invert, @selected_session), include_blank: "All" %>
+    </div>
+    <div class="dt-field">
+      <label for="status">Status</label>
+      <%= select_tag :status, options_for_select(DailyTask::STATUSES.invert, @selected_status), include_blank: "All" %>
+    </div>
+    <div class="dt-filter-actions">
+      <button type="submit" class="dt-btn dt-btn-ghost"><i class="fas fa-filter"></i> Apply</button>
+      <%= link_to "Reset", daily_tasks_path(view: (@team_view ? "team" : nil)), class: "dt-link-muted" %>
+    </div>
+  <% end %>
+
+  <div id="dt-logs"><%= render "logs" %></div>
+</div>
+
+<% if @team_view %>
+  <script>
+    // Admin team view: refresh the logs every 30s while the tab is visible.
+    (function () {
+      var box = document.getElementById("dt-logs");
+      if (!box) return;
+      var url = new URL(window.location.href);
+      url.searchParams.set("partial", "logs");
+      function refresh() {
+        if (document.hidden) return;
+        fetch(url.toString(), { headers: { "Accept": "text/html" }, credentials: "same-origin" })
+          .then(function (r) { if (r.redirected || !r.ok) throw new Error(r.status); return r.text(); })
+          .then(function (html) {
+            box.innerHTML = html;
+            var live = box.querySelector("[data-dt-live]");
+            if (live) live.textContent = "Live · updated " + new Date().toLocaleTimeString();
+          })
+          .catch(function () { /* keep last good data; retry next tick */ });
+      }
+      setInterval(refresh, 30000);
+      document.addEventListener("visibilitychange", function () { if (!document.hidden) refresh(); });
+    })();
+  </script>
+<% end %>

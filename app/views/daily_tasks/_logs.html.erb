@@ -1,0 +1,81 @@
+<div class="dt-stats">
+  <div class="dt-stat"><div class="v"><%= @total_count %></div><div class="l">Tasks · <%= @date_from.strftime("%b %-d") %> – <%= @date_to.strftime("%b %-d") %></div></div>
+  <div class="dt-stat"><div class="v dt-ok"><%= @status_counts.fetch("completed", 0) %></div><div class="l">Completed</div></div>
+  <div class="dt-stat"><div class="v dt-warn"><%= @status_counts.fetch("in_progress", 0) %></div><div class="l">In progress</div></div>
+  <div class="dt-stat"><div class="v dt-bad"><%= @status_counts.fetch("blocked", 0) %></div><div class="l">Blocked</div></div>
+</div>
+
+<% if @team_view %>
+  <section class="dt-card dt-mb">
+    <h2><i class="fas fa-users"></i> Team today <span class="dt-live" data-dt-live>Live</span></h2>
+    <div class="dt-team">
+      <% @team_today.each do |row| %>
+        <%= link_to daily_tasks_path(view: "team", user_id: row[:user].id, from: Date.current, to: Date.current),
+                    class: ("is-zero" if row[:count].zero?) do %>
+          <div class="who" title="<%= row[:user].email %>"><%= row[:user].email %><%= " · admin" if row[:user].admin? %></div>
+          <div class="meta">
+            <%= pluralize(row[:count], "task") %>
+            <% if row[:last_at] %> · last <%= row[:last_at].in_time_zone.strftime("%-l:%M %p") %><% end %>
+          </div>
+        <% end %>
+      <% end %>
+    </div>
+  </section>
+<% end %>
+
+<% if @tasks.empty? %>
+  <div class="dt-card dt-empty">
+    <i class="fas fa-clipboard"></i>
+    <p>No tasks match these filters.</p>
+    <% unless @team_view %>
+      <%= link_to new_daily_task_path, class: "dt-btn dt-btn-primary dt-btn-inline" do %><i class="fas fa-plus"></i> Log a task<% end %>
+    <% end %>
+  </div>
+<% else %>
+  <% @tasks_by_date.each do |date, tasks| %>
+    <section class="dt-day">
+      <h3 class="dt-day-head">
+        <span><%= date == Date.current ? "Today" : (date == Date.yesterday ? "Yesterday" : date.strftime("%A")) %></span>
+        <span class="dt-day-date"><%= date.strftime("%b %-d, %Y") %> · <%= pluralize(tasks.size, "task") %></span>
+      </h3>
+      <div class="dt-entries">
+        <% tasks.each do |task| %>
+          <article class="dt-entry" id="task-<%= task.id %>">
+            <div class="dt-entry-main">
+              <div class="dt-entry-top">
+                <h4><%= task.title %></h4>
+                <span class="dt-badge <%= task.status %>"><%= task.status_label %></span>
+              </div>
+              <div class="dt-tags">
+                <span class="dt-tag"><i class="fas fa-tag"></i> <%= task.category_label %></span>
+                <span class="dt-tag"><i class="fas fa-clock"></i> <%= task.work_session_label %></span>
+                <% if @team_view %><span class="dt-tag"><i class="fas fa-user"></i> <%= task.user.email %></span><% end %>
+                <% if task.source_app.present? %><span class="dt-tag"><i class="fas fa-window-maximize"></i> <%= task.source_app %></span><% end %>
+                <% if task.reference_url.present? %>
+                  <%= link_to task.reference_url, target: "_blank", rel: "noopener noreferrer", class: "dt-tag dt-tag-link" do %><i class="fas fa-link"></i> Open link<% end %>
+                <% end %>
+              </div>
+              <% if task.notes.present? %>
+                <div class="dt-notes"><%= task.notes %></div>
+              <% end %>
+              <div class="dt-meta">
+                Logged <%= task.created_at.in_time_zone.strftime("%b %-d, %-l:%M %p") %>
+                <% if task.updated_at - task.created_at > 1 %> · edited <%= task.updated_at.in_time_zone.strftime("%b %-d, %-l:%M %p") %><% end %>
+              </div>
+            </div>
+            <% if task.user_id == current_user.id %>
+              <div class="dt-entry-actions">
+                <%= link_to edit_daily_task_path(task), class: "dt-btn dt-btn-ghost dt-btn-sm" do %><i class="fas fa-pen"></i> Edit<% end %>
+                <%= button_to daily_task_path(task), method: :delete, class: "dt-btn dt-btn-danger dt-btn-sm", "aria-label": "Delete task",
+                              form: { onsubmit: "return confirm('Delete this task? This cannot be undone.');" } do %><i class="fas fa-trash"></i><% end %>
+              </div>
+            <% end %>
+          </article>
+        <% end %>
+      </div>
+    </section>
+  <% end %>
+  <% if @total_count > @tasks.size %>
+    <p class="dt-note">Showing the latest <%= @tasks.size %> of <%= @total_count %>. Narrow the date range or filters to see the rest.</p>
+  <% end %>
+<% end %>

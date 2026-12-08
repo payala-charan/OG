@@ -80,7 +80,8 @@
         </div>
         <div class="fv-field">
           <label for="report_type">Report</label>
-          <%= select_tag :report_type, options_for_select([["Overview", "overview"], ["Margin Report (not available yet)", "margin"], ["Utilization Report (not available yet)", "utilization"]], "overview") %>
+          <%= select_tag :report_type, options_for_select([["Overview", "overview"], ["Utilization Report (not available yet)", "utilization"]], "overview") %>
+          <p class="fv-note" style="margin-top:.4rem;">Margin Report compares staging with production: <%= link_to "Margin Report Validation", margin_report_validations_path %>. Cost Analytics checks those totals inside one environment: <%= link_to "Cost Analytics Validation", cost_analytics_validations_path %>.</p>
         </div>
         <div class="fv-field">
           <label for="team_id">Team</label>

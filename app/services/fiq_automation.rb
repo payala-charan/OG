@@ -1,0 +1,93 @@
+# frozen_string_literal: true
+
+# Saves Utilization Report versions inside Drug Savings (FIQ) by driving its own
+# "Save Version" button through Selenium. OG never writes to FIQ's database; it
+# only records which combinations were saved and what each one showed.
+#
+# This job creates data in FIQ, so it only runs against FIQ on this computer
+# (http://localhost:3000). Staging and production are refused.
+module FiqAutomation
+  class Error < StandardError; end
+  class ConfigurationError < Error; end
+  class RunInProgressError < Error; end
+  class ScreenError < Error; end
+
+  # FIQ strategy => short code used in generated version names.
+  STRATEGIES = {
+    "highest_margin" => "hm",
+    "percent_margin" => "pm",
+    "low_cost" => "lc"
+  }.freeze
+
+  STRATEGY_LABELS = {
+    "highest_margin" => "Highest margin $",
+    "percent_margin" => "Highest % margin",
+    "low_cost" => "Lowest cost"
+  }.freeze
+
+  # Keys of the filters JSON, in the order the screen lists them.
+  FILTER_KEYS = %w[hospitals departments payors products].freeze
+
+  DEFAULT_GROUPS = [ "Pegfilgrastim" ].freeze
+  DEFAULT_MAX_COMBINATIONS = 300
+  MAX_COMBINATIONS_LIMIT = 5000
+  SAVE_NAME = "OZ Automation"
+
+  ALLOWED_HOSTS = %w[localhost 127.0.0.1].freeze
+  ALLOWED_PORT = 3000
+  ENVIRONMENT = "local"
+
+  # The only place that decides whether a base URL may be used. The controller,
+  # the run model and the runner all call it, so a bad value cannot slip through
+  # one door.
+  def self.assert_local_url!(url)
+    uri = URI.parse(url.to_s.strip)
+    local = uri.is_a?(URI::HTTP) && !uri.is_a?(URI::HTTPS) &&
+            ALLOWED_HOSTS.include?(uri.host.to_s.downcase) && uri.port == ALLOWED_PORT &&
+            uri.path.to_s.in?([ "", "/" ]) && uri.query.nil? && uri.userinfo.nil?
+    return url.to_s.strip.chomp("/") if local
+
+    raise ConfigurationError,
+          "Refusing to start: FIQ must be http://localhost:#{ALLOWED_PORT} or http://127.0.0.1:#{ALLOWED_PORT}. " \
+          "This job creates versions, so it never runs against staging or production."
+  rescue URI::InvalidURIError
+    raise ConfigurationError, "Refusing to start: the FIQ base URL is not a valid URL."
+  end
+
+  # FIQ on this computer, signed in as the chosen team's user. The password comes
+  # from the environment (FAT_TEAM_<id>_PASSWORD) and is never stored.
+  def self.environment_for(team_id)
+    fat = FatValidation::FatEnvironment.new(environment: ENVIRONMENT, team_id: team_id)
+    assert_local_url!(fat.base_url)
+    fat
+  end
+
+  def self.version_name(run_id:, seq:, strategy:)
+    "OZ-#{run_id}-#{seq}-#{STRATEGIES.fetch(strategy)}"
+  end
+
+  def self.worker_running?
+    CostAnalyticsValidation.worker_running?
+  end
+
+  # "1,234.50", "$1,234", "-$12", "($12.00)" => BigDecimal. Anything else is nil,
+  # never zero, so a missing total can not pass as a real one.
+  def self.parse_money(text)
+    value = text.to_s.tr("−–", "--").strip
+    return nil if value.blank?
+
+    negative = value.start_with?("(") && value.end_with?(")")
+    cleaned = value.gsub(/[,$()\s]/, "")
+    negative ||= cleaned.start_with?("-")
+    cleaned = cleaned.delete("-")
+    return nil unless cleaned.match?(/\A\d+(\.\d+)?\z/)
+
+    amount = BigDecimal(cleaned)
+    negative ? -amount : amount
+  end
+
+  # Decimals are stored in JSON as plain strings, never as floats.
+  def self.decimal_string(value)
+    value&.to_s("F")
+  end
+end

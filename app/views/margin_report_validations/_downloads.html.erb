@@ -1,0 +1,11 @@
+<div class="mr-actions" data-mr-downloads>
+  <% [["result", "Download result sheet", ""], ["staging", "Staging sheet", " mr-btn-outline"], ["production", "Production sheet", " mr-btn-outline"]].each do |kind, label, extra| %>
+    <% ready = run.file_path(kind).present? %>
+    <%= link_to download_margin_report_validation_path(run, kind: kind),
+          class: "mr-btn mr-btn-sm#{extra}",
+          data: { kind: kind, turbo: false },
+          "aria-disabled": (ready ? "false" : "true") do %>
+      <i class="fas fa-file-excel"></i> <%= label %>
+    <% end %>
+  <% end %>
+</div>

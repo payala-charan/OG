@@ -1,0 +1,79 @@
+<div class="ca-wrap">
+  <%= render "styles" %>
+
+  <div class="ca-hero">
+    <h1>Cost Analytics Validation</h1>
+    <p>Pick a team and one environment. The job signs in, reads that environment's Margin Report, then opens every generic group on Cost Analytics for the same two quarters. Each group's six grand totals are checked against the twelve Margin Report figures for that group.</p>
+  </div>
+
+  <% if flash[:notice] %><div class="ca-alert notice"><%= flash[:notice] %></div><% end %>
+  <% if flash[:alert] %><div class="ca-alert alert"><%= flash[:alert] %></div><% end %>
+  <% unless @worker_running %>
+    <div class="ca-alert warn">No Sidekiq worker is running. Runs stay queued until you start <code>bundle exec sidekiq</code> (Redis must be running).</div>
+  <% end %>
+
+  <% if @watched_run %>
+    <%= render "live", run: @watched_run %>
+  <% end %>
+
+  <div class="ca-card">
+    <%= form_with url: cost_analytics_validations_path, method: :post, local: true, data: { turbo: false } do %>
+      <div class="ca-fields">
+        <div class="ca-field">
+          <label for="environment">Environment</label>
+          <%= select_tag :environment, options_for_select([["Staging", "staging"], ["Production", "production"]], "staging") %>
+        </div>
+        <div class="ca-field">
+          <label for="team_id">Team</label>
+          <%= select_tag :team_id, options_for_select(@team_options, "147") %>
+        </div>
+      </div>
+      <p class="ca-note" style="margin-top:1rem;">Quarters come from the Margin Report on that environment. Cost Analytics is the quarterly utilization comparison (Outpatient). Whole-dollar and whole-percent Margin Report figures still count as aligned when the Cost Analytics grand total rounds to them. Files are saved in <code><%= CostAnalyticsValidation.storage_dir.relative_path_from(Rails.root) %></code>.</p>
+      <%= button_tag type: "submit", class: "ca-btn" do %>
+        <i class="fas fa-play"></i> Start Validation
+      <% end %>
+    <% end %>
+  </div>
+
+  <div class="ca-card">
+    <h2 style="margin-top:0;">Recent runs</h2>
+    <% if @runs.empty? %>
+      <p class="ca-note">No validations yet.</p>
+    <% else %>
+      <table class="ca-table">
+        <thead>
+          <tr>
+            <th>When</th>
+            <th>Team</th>
+            <th>Environment</th>
+            <th>Status</th>
+            <th>Aligned</th>
+            <th>Mismatching</th>
+            <th>Download</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          <% @runs.each do |run| %>
+            <tr>
+              <td><%= run.created_at.strftime("%b %-d, %Y %H:%M") %></td>
+              <td><%= run.team_id %></td>
+              <td><%= run.environment %></td>
+              <td><span class="ca-chip ca-chip-<%= run.status %>"><%= run.status %></span></td>
+              <td><%= run.completed? ? "#{run.aligned_cells} / #{run.total_cells}" : "—" %></td>
+              <td><%= run.completed? ? run.mismatched_cells : "—" %></td>
+              <td>
+                <% if run.file_path("result") %>
+                  <%= link_to "Result", download_cost_analytics_validation_path(run, kind: "result"), class: "ca-link", data: { turbo: false } %>
+                <% else %>
+                  —
+                <% end %>
+              </td>
+              <td><%= link_to "Open", cost_analytics_validation_path(run), class: "ca-link" %></td>
+            </tr>
+          <% end %>
+        </tbody>
+      </table>
+    <% end %>
+  </div>
+</div>

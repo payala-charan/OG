@@ -20,6 +20,8 @@ class FatValidation::FatEnvironmentTest < ActiveSupport::TestCase
     assert_equal "https://stg-savings.inpharmd.ai", environment.base_url
     assert_equal "https://stg-savings.inpharmd.ai/login", environment.login_url
     assert_equal "https://stg-savings.inpharmd.ai/overview", environment.overview_url
+    assert_equal "https://stg-savings.inpharmd.ai/cost_analytics?analytics=utilization&charge_class=Outpatient&commit=Compare&group=Filgrastim&quarter_name1=Quarter+2+2026&quarter_name2=Quarter+3+2026&time_period=quarter",
+      environment.cost_analytics_url(group: "Filgrastim", baseline_quarter: "Quarter 2 2026", comparitor_quarter: "Quarter 3 2026")
   ensure
     ENV["FAT_STAGING_URL"] = previous
   end

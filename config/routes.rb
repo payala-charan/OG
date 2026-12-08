@@ -102,6 +102,7 @@ Rails.application.routes.draw do
      as: :delete_with_password_uploaded_file
 
   get "features" => "features#index", as: :features
+  resources :daily_tasks, only: [:index, :new, :create, :edit, :update, :destroy]
   post "features/run_automation" => "features#run_automation", as: :run_automation
   get "automations" => "automations#index", as: :automations
   get "auto_validation" => "auto_validations#index", as: :auto_validation
@@ -147,6 +148,33 @@ Rails.application.routes.draw do
   resources :fat_validations, only: [:index, :create, :show] do
     member do
       get :screenshot
+    end
+  end
+
+  resources :margin_report_validations, only: [:index, :create, :show] do
+    member do
+      get "download/:kind", action: :download, as: :download, constraints: { kind: /staging|production|result/ }
+    end
+  end
+
+  resources :cost_analytics_validations, only: [:index, :create, :show] do
+    member do
+      get "download/:kind", action: :download, as: :download, constraints: { kind: /margin|cost|result/ }
+    end
+  end
+
+  resources :cost_analytics_details, only: [:index, :create, :show] do
+    member do
+      post :validate
+    end
+  end
+
+  resources :fiq_automations, only: [:index, :create, :show] do
+    member do
+      post :stop
+      post :resume
+      get :export
+      get "screenshot/:combination_id", action: :screenshot, as: :screenshot
     end
   end
 

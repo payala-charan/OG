@@ -52,6 +52,27 @@ module FatValidation
       "#{base_url}/overview"
     end
 
+    def margin_report_url(baseline_quarter: nil, comparitor_quarter: nil)
+      query = { baseline_quarter: baseline_quarter, comparitor_quarter: comparitor_quarter }.compact_blank
+      url = "#{base_url}/margin_report"
+      query.empty? ? url : "#{url}?#{query.to_query}"
+    end
+
+    # Quarterly utilization comparison. Outpatient is the charge class whose
+    # grand totals correspond to the Margin Report for the same two quarters.
+    def cost_analytics_url(group: nil, baseline_quarter: nil, comparitor_quarter: nil)
+      query = {
+        time_period: "quarter",
+        analytics: "utilization",
+        charge_class: "Outpatient",
+        group: group,
+        quarter_name1: baseline_quarter,
+        quarter_name2: comparitor_quarter,
+        commit: group.present? ? "Compare" : nil
+      }.compact_blank
+      "#{base_url}/cost_analytics?#{query.to_query}"
+    end
+
     def credentials
       team = TEAMS.fetch(@team_id)
       password = ENV[team[:password_env]].to_s

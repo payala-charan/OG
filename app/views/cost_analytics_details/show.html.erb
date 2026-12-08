@@ -1,0 +1,87 @@
+<div class="ca-wrap">
+  <%= render "cost_analytics_details/styles" %>
+
+  <div class="ca-hero">
+    <h1>Cost Analytics Detail</h1>
+    <p>
+      Team <%= @run.team_id %> · <%= @run.environment.titleize %>
+      <% if @run.baseline_quarter.present? %>
+        · <%= @run.baseline_quarter %> vs <%= @run.comparitor_quarter %>
+      <% end %>
+    </p>
+    <p style="margin-top:.6rem;">
+      <span class="ca-chip ca-chip-<%= @run.status %>"><%= @run.status %></span>
+      <span><%= @run.progress_message %></span>
+    </p>
+    <p style="margin-top:.6rem;"><%= link_to "Back to Cost Analytics Detail", cost_analytics_details_path, class: "ca-link" %></p>
+  </div>
+
+  <% if @run.error_message.present? %>
+    <div class="ca-alert alert"><%= @run.error_message %></div>
+  <% end %>
+
+  <% if !@run.finished? || @run.validation_in_progress? %>
+    <div class="ca-alert warn">This page refreshes every few seconds until the current step finishes.</div>
+    <script>setTimeout(function () { window.location.reload(); }, 3000);</script>
+  <% end %>
+
+  <% if @run.completed? %>
+    <%= render "validation", run: @run %>
+  <% end %>
+
+  <% if @run.completed? %>
+    <div class="ca-card">
+      <h2 style="margin-top:0;">Generic groups</h2>
+      <p class="ca-note"><%= @run.total_groups %> groups · <%= @run.total_tables %> grand-total tables</p>
+      <div class="cad-nav">
+        <% @run.details.each_with_index do |group, index| %>
+          <a href="#group-<%= index %>"><%= group["name"] %></a>
+        <% end %>
+      </div>
+    </div>
+
+    <% @run.details.each_with_index do |group, index| %>
+      <div class="ca-card cad-group" id="group-<%= index %>">
+        <h2 style="margin-top:0;"><%= group["name"] %></h2>
+        <p class="ca-note">
+          <%= link_to "Open on Cost Analytics", group["url"], target: "_blank", rel: "noopener", class: "ca-link" %>
+        </p>
+
+        <% if group["error"].present? %>
+          <p class="cad-warn" style="margin-top:.6rem;"><%= group["error"] %></p>
+        <% end %>
+
+        <% Array(group["tables"]).each do |table| %>
+          <div class="cad-metric">
+            <h3><%= table["metric_label"] %></h3>
+            <% if table["title"].present? %>
+              <p class="cad-title"><%= table["title"] %></p>
+            <% end %>
+            <div class="cad-scroll">
+              <table class="cad-table">
+                <% Array(table["header_rows"]).each do |header_row| %>
+                  <thead>
+                    <tr>
+                      <% Array(header_row).each do |cell| %>
+                        <th><%= cell %></th>
+                      <% end %>
+                    </tr>
+                  </thead>
+                <% end %>
+                <tbody>
+                  <% Array(table["rows"]).each_with_index do |row, row_index| %>
+                    <tr class="<%= "cad-grand" if row_index == table["grand_total_row"] %>">
+                      <% Array(row).each do |cell| %>
+                        <td><%= cell %></td>
+                      <% end %>
+                    </tr>
+                  <% end %>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        <% end %>
+      </div>
+    <% end %>
+  <% end %>
+</div>

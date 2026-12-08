@@ -1,0 +1,11 @@
+<div class="ca-actions" data-ca-downloads>
+  <% [["result", "Download result sheet", ""], ["margin", "Margin Report sheet", " ca-btn-outline"], ["cost", "Cost Analytics sheet", " ca-btn-outline"]].each do |kind, label, extra| %>
+    <% ready = run.file_path(kind).present? %>
+    <%= link_to download_cost_analytics_validation_path(run, kind: kind),
+          class: "ca-btn ca-btn-sm#{extra}",
+          data: { kind: kind, turbo: false },
+          "aria-disabled": (ready ? "false" : "true") do %>
+      <i class="fas fa-file-excel"></i> <%= label %>
+    <% end %>
+  <% end %>
+</div>
