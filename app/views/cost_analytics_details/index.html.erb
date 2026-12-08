@@ -1,0 +1,115 @@
+<div class="ca-wrap">
+  <%= render "cost_analytics_details/styles" %>
+
+  <div class="ca-hero">
+    <h1>Cost Analytics Detail</h1>
+    <p>Pick a team and one environment, then press Start. The job signs in, takes the two quarters from that environment's Margin Report, and opens every generic group on Cost Analytics. For each group it keeps every row of the six grand-total tables, every brand and the Grand Total, as displayed. Results are shown here in OG. Nothing is compared. To check the grand totals against the Margin Report, use <%= link_to "Cost Analytics Validation", cost_analytics_validations_path, class: "ca-link" %>.</p>
+  </div>
+
+  <% if flash[:notice] %><div class="ca-alert notice"><%= flash[:notice] %></div><% end %>
+  <% if flash[:alert] %><div class="ca-alert alert"><%= flash[:alert] %></div><% end %>
+  <% unless @worker_running %>
+    <div class="ca-alert warn">No Sidekiq worker is running. Runs stay queued until you start <code>bundle exec sidekiq</code> (Redis must be running).</div>
+  <% end %>
+
+  <% if @watched_run %>
+    <div class="ca-card" id="cad-live" data-status-url="<%= cost_analytics_detail_path(@watched_run, format: :json) %>">
+      <h2 style="margin-top:0;">Team <%= @watched_run.team_id %> · <%= @watched_run.environment %></h2>
+      <p>
+        <span class="ca-chip ca-chip-<%= @watched_run.status %>" data-cad-status><%= @watched_run.status %></span>
+        <span data-cad-progress><%= @watched_run.progress_message %></span>
+      </p>
+      <div class="ca-alert alert" data-cad-error style="<%= @watched_run.error_message.present? ? "" : "display:none;" %>"><%= @watched_run.error_message %></div>
+      <p class="ca-note" style="margin-top:.8rem;"><%= link_to "Open results", cost_analytics_detail_path(@watched_run), class: "ca-link" %></p>
+    </div>
+    <script>
+      (function () {
+        var box = document.getElementById("cad-live");
+        if (!box) return;
+        function tick() {
+          fetch(box.dataset.statusUrl, { headers: { Accept: "application/json" } })
+            .then(function (response) { return response.json(); })
+            .then(function (payload) {
+              var chip = box.querySelector("[data-cad-status]");
+              chip.textContent = payload.status;
+              chip.className = "ca-chip ca-chip-" + payload.status;
+              box.querySelector("[data-cad-progress]").textContent = payload.progress_message || "";
+              var error = box.querySelector("[data-cad-error]");
+              error.textContent = payload.error_message || "";
+              error.style.display = payload.error_message ? "" : "none";
+              if (payload.status === "pending" || payload.status === "running") {
+                setTimeout(tick, 2000);
+              } else {
+                window.location.href = box.dataset.statusUrl.replace(/\.json$/, "");
+              }
+            })
+            .catch(function () { setTimeout(tick, 3000); });
+        }
+        <% unless @watched_run.finished? %>tick();<% end %>
+      })();
+    </script>
+  <% end %>
+
+  <div class="ca-card">
+    <%= form_with url: cost_analytics_details_path, method: :post, local: true, data: { turbo: false } do %>
+      <div class="ca-fields">
+        <div class="ca-field">
+          <label for="environment">Environment</label>
+          <%= select_tag :environment, options_for_select([["Staging", "staging"], ["Production", "production"]], "staging") %>
+        </div>
+        <div class="ca-field">
+          <label for="team_id">Team</label>
+          <%= select_tag :team_id, options_for_select(@team_options, "147") %>
+        </div>
+      </div>
+      <p class="ca-note" style="margin-top:1rem;">Each Start reads one environment. Press Start again with Production selected to read that environment too.</p>
+      <%= button_tag type: "submit", class: "ca-btn" do %>
+        <i class="fas fa-play"></i> Start
+      <% end %>
+    <% end %>
+  </div>
+
+  <div class="ca-card">
+    <h2 style="margin-top:0;">Recent pulls</h2>
+    <% if @runs.empty? %>
+      <p class="ca-note">No pulls yet.</p>
+    <% else %>
+      <table class="ca-table">
+        <thead>
+          <tr>
+            <th>When</th>
+            <th>Team</th>
+            <th>Environment</th>
+            <th>Status</th>
+            <th>Groups</th>
+            <th>Tables</th>
+            <th>Database check</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          <% @runs.each do |run| %>
+            <tr>
+              <td><%= run.created_at.strftime("%b %-d, %Y %H:%M") %></td>
+              <td><%= run.team_id %></td>
+              <td><%= run.environment %></td>
+              <td><span class="ca-chip ca-chip-<%= run.status %>"><%= run.status %></span></td>
+              <td><%= run.completed? ? run.total_groups : "—" %></td>
+              <td><%= run.completed? ? run.total_tables : "—" %></td>
+              <td>
+                <% if run.validation_completed? %>
+                  <%= run.pass_count %> pass · <%= run.mismatch_count %> mismatch · <%= run.missing_count %> missing
+                <% elsif run.validation_status.present? %>
+                  <%= run.validation_status %>
+                <% else %>
+                  —
+                <% end %>
+              </td>
+              <td><%= link_to "Open", cost_analytics_detail_path(run), class: "ca-link" %></td>
+            </tr>
+          <% end %>
+        </tbody>
+      </table>
+    <% end %>
+  </div>
+</div>

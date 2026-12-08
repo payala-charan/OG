@@ -1,0 +1,51 @@
+<div class="mr-wrap">
+  <%= render "styles" %>
+
+  <div class="mr-hero">
+    <h1>Margin Report validation #<%= @run.id %></h1>
+    <p>Started <%= @run.created_at.strftime("%b %-d, %Y %H:%M") %>.
+      <% %w[staging production].each do |environment| %>
+        <% details = @run.details_for(environment) %>
+        <% if details.present? %>
+          <%= environment.capitalize %>: <%= [details["baseline_quarter"], details["comparitor_quarter"]].compact.join(" vs ") %>, <%= details["rows"] %> rows.
+        <% end %>
+      <% end %>
+    </p>
+    <p style="margin-top:.5rem;"><%= link_to "Back to Margin Report Validation", margin_report_validations_path, class: "mr-link" %></p>
+  </div>
+
+  <% if flash[:alert] %><div class="mr-alert alert"><%= flash[:alert] %></div><% end %>
+  <% if @run.completed? && @run.summary["quarters_match"] == false %>
+    <div class="mr-alert warn">Staging and production showed different quarters, so some cells differ because of the quarter, not the data.</div>
+  <% end %>
+
+  <%= render "live", run: @run, reload_on_finish: true %>
+
+  <% differences = Array(@run.summary["differences"]) %>
+  <% if @run.completed? %>
+    <div class="mr-card">
+      <h2 style="margin-top:0;">Differences</h2>
+      <% if differences.empty? %>
+        <p class="mr-match" style="padding:.8rem 1rem; border-radius:10px; font-weight:700;">Every compared cell matches between staging and production.</p>
+      <% else %>
+        <p class="mr-note">Showing <%= differences.size %> of <%= @run.mismatched_cells + @run.summary.fetch("staging_only_cells", 0) + @run.summary.fetch("production_only_cells", 0) %>. The result sheet has all of them, plus the full side-by-side view.</p>
+        <table class="mr-table" style="margin-top:.8rem;">
+          <thead>
+            <tr><th>Medication</th><th>Column</th><th>Staging</th><th>Production</th><th>Difference</th></tr>
+          </thead>
+          <tbody>
+            <% differences.each do |difference| %>
+              <tr class="<%= difference["status"] == "MISMATCH" ? "mr-mismatch" : "mr-missing" %>">
+                <td><%= difference["medication"] %></td>
+                <td><%= difference["column"] %></td>
+                <td><%= difference["staging"].presence || "—" %></td>
+                <td><%= difference["production"].presence || "—" %></td>
+                <td><%= difference["difference"].nil? ? "—" : number_with_delimiter(difference["difference"]) %></td>
+              </tr>
+            <% end %>
+          </tbody>
+        </table>
+      <% end %>
+    </div>
+  <% end %>
+</div>

@@ -1,0 +1,165 @@
+<div class="ca-wrap fa-wide">
+  <%= render "fiq_automations/styles" %>
+
+  <div class="ca-hero">
+    <h1>FIQ Utilization Versions · Run #<%= @run.id %><%= " (dry run)" if @run.dry_run %></h1>
+    <p>
+      <%= Array(@run.groups).join(", ") %> · <%= @run.quarter %> ·
+      <%= @run.strategies.map { |strategy| FiqAutomation::STRATEGY_LABELS.fetch(strategy, strategy) }.join(", ") %> ·
+      seed <%= @run.seed %> · max <%= @run.max_combinations %> per group and criterion · <%= @run.base_url %>
+    </p>
+    <p style="margin-top:.6rem;">
+      <span class="ca-chip ca-chip-<%= @run.status %>"><%= @run.status %></span>
+      <span><%= @run.progress_message %></span>
+    </p>
+    <div class="ca-actions">
+      <% if @run.running? || @run.pending? %>
+        <%= button_to "Stop after current combination", stop_fiq_automation_path(@run), method: :post, class: "ca-btn ca-btn-sm ca-btn-outline", form: { style: "display:inline" } %>
+      <% end %>
+      <% if @run.resumable? %>
+        <%= button_to "Resume pending (#{@status_counts['pending'].to_i})", resume_fiq_automation_path(@run), method: :post, class: "ca-btn ca-btn-sm", form: { style: "display:inline" } %>
+      <% end %>
+      <%= link_to "Export CSV", export_fiq_automation_path(@run, format: :csv, status: params[:status], strategy: params[:strategy]), class: "ca-btn ca-btn-sm ca-btn-outline" %>
+      <%= link_to "Export Excel", export_fiq_automation_path(@run, format: :xlsx, status: params[:status], strategy: params[:strategy]), class: "ca-btn ca-btn-sm ca-btn-outline" %>
+      <%= link_to "Back to FIQ Utilization Versions", fiq_automations_path, class: "ca-link", style: "align-self:center;" %>
+    </div>
+  </div>
+
+  <% if flash[:notice] %><div class="ca-alert notice"><%= flash[:notice] %></div><% end %>
+  <% if flash[:alert] %><div class="ca-alert alert"><%= flash[:alert] %></div><% end %>
+  <% if @run.error_message.present? %>
+    <div class="ca-alert alert"><%= @run.error_message %></div>
+  <% end %>
+  <% if @run.in_progress? %>
+    <div class="ca-alert warn">This page refreshes every few seconds while the run is working.</div>
+    <script>setTimeout(function () { window.location.reload(); }, 4000);</script>
+  <% end %>
+
+  <% created = @status_counts.slice(*FiqAutomationCombination::CREATED_STATUSES).values.sum %>
+  <% if created.positive? %>
+    <div class="ca-alert warn"><%= created %> versions were created in FIQ by this run, named <code>OZ-<%= @run.id %>-…</code>. Clean them up through FIQ's own process; OG never deletes anything in FIQ. The version name and history id of each are in the table and the export.</div>
+  <% end %>
+
+  <div class="ca-card">
+    <h2 style="margin-top:0;">Results by status</h2>
+    <div class="fa-stats">
+      <%= link_to fiq_automation_path(@run, strategy: params[:strategy].presence), class: "fa-stat #{'is-active' if params[:status].blank?}" do %>
+        <b><%= @status_counts.values.sum %></b>All
+      <% end %>
+      <% FiqAutomationCombination::STATUSES.each do |status| %>
+        <% count = @status_counts[status].to_i %>
+        <%= link_to fiq_automation_path(@run, status: status, strategy: params[:strategy].presence), class: "fa-stat #{'is-active' if params[:status] == status}" do %>
+          <b><%= count %></b><%= FiqAutomationCombination::STATUS_LABELS[status] %>
+        <% end %>
+      <% end %>
+    </div>
+
+    <% if @run.tier_counts.present? %>
+      <h3>Combinations per tier</h3>
+      <p class="ca-note">Listed once per group and repeated for each conversion criterion. "Cut" is what the cap of <%= @run.max_combinations %> left out.</p>
+      <% @run.tier_counts.each do |group, info| %>
+        <p style="margin:.8rem 0 .2rem;"><b><%= group %></b>: <%= info["per_strategy"] %> per criterion ·
+          <%= FiqAutomation::FILTER_KEYS.map { |key| "#{info['catalog'][key]} #{key}" }.join(", ") %></p>
+        <table class="ca-table fa-tiers" style="max-width:520px;">
+          <thead><tr><th>Tier</th><th>Planned</th><th>Generated</th><th>Cut by cap</th></tr></thead>
+          <tbody>
+            <% FiqAutomation::CombinationGenerator::TIERS.each do |tier| %>
+              <% counts = info["tiers"].fetch(tier) %>
+              <tr><td><%= tier.humanize %></td><td><%= counts["planned"] %></td><td><%= counts["generated"] %></td><td><%= counts["cut"] %></td></tr>
+            <% end %>
+          </tbody>
+        </table>
+      <% end %>
+    <% end %>
+  </div>
+
+  <div class="ca-card">
+    <h2 style="margin-top:0;">Combinations</h2>
+    <%= form_with url: fiq_automation_path(@run), method: :get, local: true, data: { turbo: false }, class: "fa-filterbar" do %>
+      <div class="fa-field">
+        <label for="status">Status</label>
+        <%= select_tag :status, options_for_select([ [ "All", "" ] ] + FiqAutomationCombination::STATUSES.map { |status| [ FiqAutomationCombination::STATUS_LABELS[status], status ] }, params[:status]) %>
+      </div>
+      <div class="fa-field">
+        <label for="strategy">Conversion criterion</label>
+        <%= select_tag :strategy, options_for_select([ [ "All", "" ] ] + FiqAutomation::STRATEGY_LABELS.map { |key, label| [ label, key ] }, params[:strategy]) %>
+      </div>
+      <%= button_tag "Filter", type: "submit", class: "ca-btn ca-btn-sm" %>
+    <% end %>
+    <p class="ca-note" style="margin-top:.8rem;"><%= @filtered_total %> matching combinations<%= ", showing #{(@page - 1) * FiqAutomationsController::PER_PAGE + 1}–#{[ @page * FiqAutomationsController::PER_PAGE, @filtered_total ].min}" if @filtered_total > FiqAutomationsController::PER_PAGE %>.</p>
+
+    <div class="fa-scroll">
+      <table class="fa-table">
+        <thead>
+          <tr>
+            <th>Seq</th><th>Group</th><th>Criterion</th><th>Tier</th><th>Filters</th><th>Rows</th>
+            <th>Status</th><th>FIQ version</th><th>History id</th><th>Totals compared</th><th>Error</th>
+          </tr>
+        </thead>
+        <tbody>
+          <% @combinations.each do |combination| %>
+            <tr>
+              <td><%= combination.seq %></td>
+              <td><%= combination.group %></td>
+              <td><%= FiqAutomation::STRATEGY_LABELS.fetch(combination.strategy, combination.strategy) %></td>
+              <td><%= combination.tier.humanize %></td>
+              <td class="fa-filters">
+                <% if combination.filter_count.zero? %>
+                  none
+                <% else %>
+                  <% FiqAutomation::FILTER_KEYS.each do |key| %>
+                    <% values = combination.filter_values(key) %>
+                    <% next if values.empty? %>
+                    <div><b><%= key.titleize %>:</b> <%= values.size > 4 ? "#{values.size} selected" : values.join(" | ") %></div>
+                  <% end %>
+                <% end %>
+              </td>
+              <td><%= combination.row_count || "—" %></td>
+              <td><span class="fa-status fa-status-<%= combination.status %>"><%= FiqAutomationCombination::STATUS_LABELS.fetch(combination.status, combination.status) %></span></td>
+              <td><%= combination.fiq_version_name.presence || "—" %></td>
+              <td><%= combination.fiq_history_id.presence || "—" %></td>
+              <td class="fa-totals">
+                <% if combination.totals_live.present? %>
+                  <% differs = combination.totals_saved.present? && !FiqAutomationCombination.totals_equal?(combination.totals_live, combination.totals_saved) %>
+                  <details>
+                    <summary class="<%= 'fa-diff' if differs %>">
+                      <%= combination.totals_saved.blank? ? "live only" : (differs ? "differ" : "match") %>
+                    </summary>
+                    <table>
+                      <thead><tr><th></th><th>Live</th><th>Saved</th></tr></thead>
+                      <tbody>
+                        <% combination.totals_comparison.each do |key, pair| %>
+                          <tr>
+                            <td><%= key.humanize %></td>
+                            <td><%= pair[:live].nil? ? "—" : pair[:live] %></td>
+                            <td class="<%= 'fa-diff' if combination.totals_saved.present? && pair[:live] != pair[:saved] %>"><%= combination.totals_saved.blank? ? "" : (pair[:saved].nil? ? "—" : pair[:saved]) %></td>
+                          </tr>
+                        <% end %>
+                      </tbody>
+                    </table>
+                  </details>
+                <% else %>
+                  —
+                <% end %>
+              </td>
+              <td>
+                <%= combination.error_message.presence || combination.flash_message.presence %>
+                <% if combination.screenshot_path.present? %>
+                  <%= link_to "screenshot", screenshot_fiq_automation_path(@run, combination_id: combination.id), target: "_blank", rel: "noopener", class: "ca-link" %>
+                <% end %>
+              </td>
+            </tr>
+          <% end %>
+        </tbody>
+      </table>
+    </div>
+
+    <% if @filtered_total > FiqAutomationsController::PER_PAGE %>
+      <div class="fa-pager">
+        <% if @page > 1 %><%= link_to "Previous", fiq_automation_path(@run, status: params[:status].presence, strategy: params[:strategy].presence, page: @page - 1), class: "ca-link" %><% end %>
+        <span>Page <%= @page %> of <%= (@filtered_total.to_f / FiqAutomationsController::PER_PAGE).ceil %></span>
+        <% if @page * FiqAutomationsController::PER_PAGE < @filtered_total %><%= link_to "Next", fiq_automation_path(@run, status: params[:status].presence, strategy: params[:strategy].presence, page: @page + 1), class: "ca-link" %><% end %>
+      </div>
+    <% end %>
+  </div>
+</div>

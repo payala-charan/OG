@@ -1,0 +1,50 @@
+<div class="ca-wrap">
+  <%= render "styles" %>
+
+  <div class="ca-hero">
+    <h1>Cost Analytics validation #<%= @run.id %></h1>
+    <p>Started <%= @run.created_at.strftime("%b %-d, %Y %H:%M") %>.
+      Team <%= @run.team_id %>, <%= @run.environment %>.
+      <% if @run.extraction_details["baseline_quarter"].present? %>
+        <%= [@run.extraction_details["baseline_quarter"], @run.extraction_details["comparitor_quarter"]].compact.join(" vs ") %>.
+      <% end %>
+    </p>
+    <p style="margin-top:.5rem;"><%= link_to "Back to Cost Analytics Validation", cost_analytics_validations_path, class: "ca-link" %></p>
+  </div>
+
+  <% if flash[:alert] %><div class="ca-alert alert"><%= flash[:alert] %></div><% end %>
+
+  <%= render "live", run: @run, reload_on_finish: true %>
+
+  <% differences = Array(@run.summary["differences"]) %>
+  <% if @run.completed? %>
+    <div class="ca-card">
+      <h2 style="margin-top:0;">Differences</h2>
+      <% if @run.rounded_cells.positive? %>
+        <p class="ca-note"><%= @run.rounded_cells %> <%= "total".pluralize(@run.rounded_cells) %> match after rounding to the Margin Report's whole dollars or whole percents. The result sheet shows each raw difference.</p>
+      <% end %>
+      <% if differences.empty? %>
+        <p class="ca-match" style="padding:.8rem 1rem; border-radius:10px; font-weight:700; margin-top:.8rem;">Every grand total aligns with the Margin Report.</p>
+      <% else %>
+        <p class="ca-note" style="margin-top:.8rem;">Showing <%= differences.size %> of <%= @run.mismatched_cells + @run.missing_cells %>. The result sheet has all of them.</p>
+        <table class="ca-table" style="margin-top:.8rem;">
+          <thead>
+            <tr><th>Generic group</th><th>Metric</th><th>Quarter</th><th>Cost Analytics</th><th>Margin Report</th><th>Difference</th></tr>
+          </thead>
+          <tbody>
+            <% differences.each do |difference| %>
+              <tr class="<%= difference["status"] == "MISMATCH" ? "ca-mismatch" : "ca-missing" %>">
+                <td><%= difference["group"] %></td>
+                <td><%= difference["metric"] %></td>
+                <td><%= difference["quarter"] %></td>
+                <td><%= difference["cost"].presence || "—" %></td>
+                <td><%= difference["margin"].presence || "—" %></td>
+                <td><%= difference["difference"].nil? ? "—" : number_with_delimiter(difference["difference"]) %></td>
+              </tr>
+            <% end %>
+          </tbody>
+        </table>
+      <% end %>
+    </div>
+  <% end %>
+</div>

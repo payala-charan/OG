@@ -1,0 +1,21 @@
+<%# locals: (active:) %>
+<div class="dt-header">
+  <div>
+    <h1>Daily Tasks</h1>
+    <p><%= {
+      new:  "Record what you worked on today. Only you and admins can see your entries.",
+      team: "Read-only view of every user's task log.",
+      edit: "Update the details of this entry."
+    }.fetch(active, "Your private task log, grouped by day.") %></p>
+  </div>
+  <nav class="dt-tabs" aria-label="Daily Tasks sections">
+    <%= link_to new_daily_task_path, class: ("is-active" if active == :new) do %><i class="fas fa-plus"></i> Log a task<% end %>
+    <%= link_to daily_tasks_path, class: ("is-active" if active == :mine) do %><i class="fas fa-list"></i> My logs<% end %>
+    <% if current_user_admin? %>
+      <%= link_to daily_tasks_path(view: "team"), class: ("is-active" if active == :team) do %><i class="fas fa-users"></i> Team logs<% end %>
+    <% end %>
+  </nav>
+</div>
+
+<% if notice.present? %><div class="dt-flash is-notice" role="status"><i class="fas fa-check-circle"></i> <%= notice %></div><% end %>
+<% if alert.present? %><div class="dt-flash is-alert" role="alert"><i class="fas fa-exclamation-circle"></i> <%= alert %></div><% end %>

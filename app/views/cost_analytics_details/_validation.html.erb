@@ -1,0 +1,75 @@
+<div class="ca-card">
+  <h2 style="margin-top:0;">Database check · <%= run.environment.titleize %></h2>
+  <% if run.validation_completed? %>
+    <div class="ca-stats">
+      <div class="ca-stat ca-match"><span>Pass</span><b><%= run.pass_count %></b></div>
+      <div class="ca-stat ca-mismatch"><span>Mismatch</span><b><%= run.mismatch_count %></b></div>
+      <div class="ca-stat ca-missing"><span>Missing</span><b><%= run.missing_count %></b></div>
+    </div>
+    <p class="ca-note" style="margin-top:.8rem;">Each figure is calculated from the FAT tables loaded in OG. Units, total product cost, and total margin on Grand Total are the sum of the brand values. Product cost per unit, margin per unit, and margin percent are recalculated from those brand totals. A missing package size, purchase line, or utilization row stays missing and is not treated as zero.</p>
+  <% elsif run.validation_in_progress? %>
+    <p><span class="ca-chip ca-chip-running"><%= run.validation_status %></span> <%= run.validation_message %></p>
+  <% elsif run.validation_error.present? %>
+    <div class="ca-alert alert"><%= run.validation_error %></div>
+  <% else %>
+    <p class="ca-note">Compare every extracted brand and the Grand Total with UtilizationReport, PurchaseHistory, and NewBiosimilarPrice.</p>
+  <% end %>
+
+  <% if run.completed? %>
+    <%= button_to validate_cost_analytics_detail_path(run), method: :post, class: "ca-btn", form: { data: { turbo: false } } do %>
+      <i class="fas fa-database"></i> <%= run.validation_completed? ? "Validate again" : "Validate against database" %>
+    <% end %>
+  <% end %>
+</div>
+
+<% if run.validation_completed? %>
+  <% Array(run.validation_results["groups"]).each_with_index do |group, index| %>
+    <div class="ca-card cad-group" id="check-group-<%= index %>">
+      <h2 style="margin-top:0;"><%= group["name"] %></h2>
+      <% if group["url"].present? %>
+        <p class="ca-note"><%= link_to "Open on Cost Analytics", group["url"], target: "_blank", rel: "noopener", class: "ca-link" %></p>
+      <% end %>
+      <% if group["error"].present? %>
+        <p class="cad-warn" style="margin-top:.6rem;"><%= group["error"] %></p>
+      <% end %>
+
+      <% Array(group["rows"]).each do |row| %>
+        <div class="cad-metric">
+          <h3><%= row["name"] %></h3>
+          <% Array(row["quarters"]).each do |quarter| %>
+            <div class="cad-quarter">
+              <p class="cad-title"><%= quarter["label"] %></p>
+              <div class="cad-scroll">
+                <table class="cad-table">
+                  <thead>
+                    <tr>
+                      <th>Metric</th>
+                      <th><%= run.environment.titleize %> value</th>
+                      <th>Database value</th>
+                      <th>Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <% Array(quarter["metrics"]).each do |metric| %>
+                      <tr>
+                        <td><%= metric["label"] %></td>
+                        <td><%= metric["extracted"].presence || "—" %></td>
+                        <td><%= metric["database"].presence || "—" %></td>
+                        <td class="cad-status cad-status-<%= metric["status"] %>">
+                          <%= metric["status"].to_s.titleize %>
+                          <% if metric["message"].present? %>
+                            <span class="cad-reason"><%= metric["message"] %></span>
+                          <% end %>
+                        </td>
+                      </tr>
+                    <% end %>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          <% end %>
+        </div>
+      <% end %>
+    </div>
+  <% end %>
+<% end %>

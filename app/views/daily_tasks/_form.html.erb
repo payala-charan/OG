@@ -1,0 +1,65 @@
+<%# locals: (task:) %>
+<%= form_with model: task, local: true, class: "dt-form" do |f| %>
+  <div class="dt-row3">
+    <div class="dt-field">
+      <%= f.label :task_date, "Date" %>
+      <%= f.date_field :task_date, max: Date.current, required: true %>
+    </div>
+    <div class="dt-field">
+      <%= f.label :work_session, "Session" %>
+      <%= f.select :work_session, DailyTask::WORK_SESSIONS.invert %>
+    </div>
+    <div class="dt-field">
+      <%= f.label :status %>
+      <%= f.select :status, DailyTask::STATUSES.invert %>
+    </div>
+  </div>
+
+  <div class="dt-field">
+    <%= f.label :title, "What did you work on?" %>
+    <%= f.text_field :title, maxlength: 200, required: true, autofocus: task.new_record?,
+                     placeholder: "e.g. Verified pricing catalog upload on production" %>
+  </div>
+
+  <fieldset class="dt-field dt-fieldset">
+    <legend>Category</legend>
+    <div class="dt-pills">
+      <% DailyTask::CATEGORIES.each do |value, label| %>
+        <label class="dt-pill">
+          <%= f.radio_button :category, value, required: true %>
+          <span><%= label %></span>
+        </label>
+      <% end %>
+    </div>
+  </fieldset>
+
+  <div class="dt-row2">
+    <div class="dt-field">
+      <%= f.label :source_app, "Application (optional)" %>
+      <%= f.text_field :source_app, maxlength: 100, placeholder: "e.g. FAT portal", list: "dt-source-apps" %>
+    </div>
+    <div class="dt-field">
+      <%= f.label :reference_url, "Link (optional)" %>
+      <%= f.url_field :reference_url, maxlength: 2000, placeholder: "https://ticket, file or PR" %>
+    </div>
+  </div>
+  <datalist id="dt-source-apps">
+    <% current_user.daily_tasks.where.not(source_app: [ nil, "" ]).distinct.order(:source_app).limit(20).pluck(:source_app).each do |app| %>
+      <option value="<%= app %>"></option>
+    <% end %>
+  </datalist>
+
+  <div class="dt-field">
+    <%= f.label :notes, "Notes (optional)" %>
+    <%= f.text_area :notes, maxlength: 5000, rows: 4, placeholder: "Outcome, issues found, follow-ups" %>
+  </div>
+
+  <div class="dt-form-actions">
+    <% if task.persisted? %>
+      <%= link_to "Cancel", daily_tasks_path, class: "dt-btn dt-btn-ghost" %>
+      <%= f.button type: "submit", class: "dt-btn dt-btn-primary" do %><i class="fas fa-save"></i> Save changes<% end %>
+    <% else %>
+      <%= f.button type: "submit", class: "dt-btn dt-btn-primary" do %><i class="fas fa-plus"></i> Log task<% end %>
+    <% end %>
+  </div>
+<% end %>

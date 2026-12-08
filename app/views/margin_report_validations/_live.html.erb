@@ -1,0 +1,72 @@
+<div class="mr-card" id="mr-live" data-status-url="<%= margin_report_validation_path(run, format: :json) %>" data-reload-on-finish="<%= local_assigns[:reload_on_finish] ? "1" : "0" %>">
+  <h2 style="margin-top:0;">Team <%= run.team_id %>: staging vs production</h2>
+  <p>
+    <span class="mr-chip mr-chip-<%= run.status %>" data-mr-status><%= run.status %></span>
+    <span data-mr-progress><%= run.progress_message %></span>
+  </p>
+  <div class="mr-alert alert" data-mr-error style="<%= run.error_message.present? ? "" : "display:none;" %>"><%= run.error_message %></div>
+
+  <div class="mr-sides">
+    <% MarginReportValidation::ENVIRONMENTS.each do |environment| %>
+      <div class="mr-side">
+        <strong><%= environment.capitalize %></strong>
+        <span class="mr-chip mr-chip-<%= run.side_status(environment) %>" data-mr-side="<%= environment %>"><%= run.side_status(environment) %></span>
+      </div>
+    <% end %>
+  </div>
+
+  <div class="mr-stats" data-mr-stats style="<%= run.completed? ? "" : "display:none;" %>">
+    <div class="mr-stat"><span>Cells compared</span><b data-mr-count="total_cells"><%= run.total_cells %></b></div>
+    <div class="mr-stat mr-match"><span>Matching</span><b data-mr-count="matched_cells"><%= run.matched_cells %></b></div>
+    <div class="mr-stat mr-mismatch"><span>Mismatching</span><b data-mr-count="mismatched_cells"><%= run.mismatched_cells %></b></div>
+    <div class="mr-stat mr-missing"><span>Rows on one side</span><b data-mr-count="one_side_rows"><%= run.staging_only_rows + run.production_only_rows %></b></div>
+  </div>
+
+  <%= render "downloads", run: run %>
+  <% unless local_assigns[:reload_on_finish] %>
+    <p class="mr-note" style="margin-top:.8rem;"><%= link_to "Open details", margin_report_validation_path(run), class: "mr-link" %></p>
+  <% end %>
+
+</div>
+
+<script>
+  (function () {
+    var box = document.getElementById("mr-live");
+    if (!box) return;
+    var setChip = function (node, value) {
+      node.textContent = value;
+      node.className = "mr-chip mr-chip-" + value;
+    };
+    function tick() {
+      fetch(box.dataset.statusUrl, { headers: { Accept: "application/json" } })
+        .then(function (response) { return response.json(); })
+        .then(function (payload) {
+          setChip(box.querySelector("[data-mr-status]"), payload.status);
+          box.querySelector("[data-mr-progress]").textContent = payload.progress_message || "";
+          box.querySelectorAll("[data-mr-side]").forEach(function (node) {
+            setChip(node, payload[node.dataset.mrSide + "_status"]);
+          });
+          var error = box.querySelector("[data-mr-error]");
+          error.textContent = payload.error_message || "";
+          error.style.display = payload.error_message ? "" : "none";
+          box.querySelectorAll("[data-mr-downloads] a").forEach(function (link) {
+            link.setAttribute("aria-disabled", payload.files[link.dataset.kind] ? "false" : "true");
+          });
+          if (payload.status === "completed") {
+            box.querySelector("[data-mr-stats]").style.display = "";
+            ["total_cells", "matched_cells", "mismatched_cells"].forEach(function (key) {
+              box.querySelector('[data-mr-count="' + key + '"]').textContent = payload[key];
+            });
+            box.querySelector('[data-mr-count="one_side_rows"]').textContent = payload.staging_only_rows + payload.production_only_rows;
+          }
+          if (payload.status === "pending" || payload.status === "running") {
+            setTimeout(tick, 2000);
+          } else if (box.dataset.reloadOnFinish === "1") {
+            window.location.reload();
+          }
+        })
+        .catch(function () { setTimeout(tick, 3000); });
+    }
+    <% unless run.finished? %>tick();<% end %>
+  })();
+</script>

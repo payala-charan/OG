@@ -1,0 +1,59 @@
+<div class="ca-card" id="ca-live" data-status-url="<%= cost_analytics_validation_path(run, format: :json) %>" data-reload-on-finish="<%= local_assigns[:reload_on_finish] ? "1" : "0" %>">
+  <h2 style="margin-top:0;">Team <%= run.team_id %> · <%= run.environment %></h2>
+  <p>
+    <span class="ca-chip ca-chip-<%= run.status %>" data-ca-status><%= run.status %></span>
+    <span data-ca-progress><%= run.progress_message %></span>
+  </p>
+  <div class="ca-alert alert" data-ca-error style="<%= run.error_message.present? ? "" : "display:none;" %>"><%= run.error_message %></div>
+
+  <div class="ca-stats" data-ca-stats style="<%= run.completed? ? "" : "display:none;" %>">
+    <div class="ca-stat"><span>Totals compared</span><b data-ca-count="total_cells"><%= run.total_cells %></b></div>
+    <div class="ca-stat ca-match"><span>Exact</span><b data-ca-count="matched_cells"><%= run.matched_cells %></b></div>
+    <div class="ca-stat ca-rounded"><span>Rounded</span><b data-ca-count="rounded_cells"><%= run.rounded_cells %></b></div>
+    <div class="ca-stat ca-mismatch"><span>Mismatching</span><b data-ca-count="mismatched_cells"><%= run.mismatched_cells %></b></div>
+    <div class="ca-stat ca-missing"><span>Missing</span><b data-ca-count="missing_cells"><%= run.missing_cells %></b></div>
+  </div>
+
+  <%= render "downloads", run: run %>
+  <% unless local_assigns[:reload_on_finish] %>
+    <p class="ca-note" style="margin-top:.8rem;"><%= link_to "Open details", cost_analytics_validation_path(run), class: "ca-link" %></p>
+  <% end %>
+</div>
+
+<script>
+  (function () {
+    var box = document.getElementById("ca-live");
+    if (!box) return;
+    var setChip = function (node, value) {
+      node.textContent = value;
+      node.className = "ca-chip ca-chip-" + value;
+    };
+    function tick() {
+      fetch(box.dataset.statusUrl, { headers: { Accept: "application/json" } })
+        .then(function (response) { return response.json(); })
+        .then(function (payload) {
+          setChip(box.querySelector("[data-ca-status]"), payload.status);
+          box.querySelector("[data-ca-progress]").textContent = payload.progress_message || "";
+          var error = box.querySelector("[data-ca-error]");
+          error.textContent = payload.error_message || "";
+          error.style.display = payload.error_message ? "" : "none";
+          box.querySelectorAll("[data-ca-downloads] a").forEach(function (link) {
+            link.setAttribute("aria-disabled", payload.files[link.dataset.kind] ? "false" : "true");
+          });
+          if (payload.status === "completed") {
+            box.querySelector("[data-ca-stats]").style.display = "";
+            ["total_cells", "matched_cells", "rounded_cells", "mismatched_cells", "missing_cells"].forEach(function (key) {
+              box.querySelector('[data-ca-count="' + key + '"]').textContent = payload[key];
+            });
+          }
+          if (payload.status === "pending" || payload.status === "running") {
+            setTimeout(tick, 2000);
+          } else if (box.dataset.reloadOnFinish === "1") {
+            window.location.reload();
+          }
+        })
+        .catch(function () { setTimeout(tick, 3000); });
+    }
+    <% unless run.finished? %>tick();<% end %>
+  })();
+</script>

@@ -1,0 +1,17 @@
+<% content_for :title, "Log a Task" %>
+<%= render "styles" %>
+
+<div class="dt-page dt-narrow">
+  <%= render "nav", active: :new %>
+
+  <div class="dt-card">
+    <h2><i class="fas fa-pen-to-square"></i> Log a task</h2>
+    <%= render "form", task: @task %>
+  </div>
+
+  <p class="dt-today-line">
+    <i class="fas fa-calendar-day"></i>
+    You've logged <strong><%= pluralize(@today_tasks.size, "task") %></strong> today.
+    <%= link_to "View my logs →", daily_tasks_path %>
+  </p>
+</div>

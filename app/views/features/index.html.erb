@@ -36,6 +36,35 @@
         </div>
 
         <div class="features-grid">
+          <!-- Daily Tasks Feature -->
+          <div class="feature-card" data-aos="fade-up">
+            <div class="feature-icon">
+              <i class="fas fa-clipboard-check"></i>
+            </div>
+            <div class="feature-content">
+              <h3>Daily Tasks</h3>
+              <p>Log what you worked on each day, from production and staging checks to sheet validation and updates, then review your full history on a separate logs page.</p>
+              <ul class="feature-benefits">
+                <li><i class="fas fa-check-circle"></i> Quick log form with sessions</li>
+                <li><i class="fas fa-check-circle"></i> Detailed day-by-day logs, editable</li>
+                <li><i class="fas fa-check-circle"></i> Private per user, team view for admins</li>
+              </ul>
+            </div>
+            <div class="feature-actions">
+              <%= link_to new_daily_task_path, class: "btn-primary" do %>
+                <i class="fas fa-plus"></i> Log a Task
+              <% end %>
+              <br>
+              <%= link_to daily_tasks_path, class: "btn-outline-primary" do %>
+                <i class="fas fa-list"></i> View Logs
+              <% end %>
+              <br>
+              <button class="btn-outline-primary" onclick="showFeatureInfo('daily_tasks')">
+                <i class="fas fa-info-circle"></i> Learn More
+              </button>
+            </div>
+          </div>
+
           <!-- Excel Validation Feature -->
           <div class="feature-card" data-aos="fade-up">
             <div class="feature-icon">
@@ -576,6 +605,98 @@
                 <i class="fas fa-check-circle"></i> Start Validation
               <% end %>
               <button class="btn-outline-primary" onclick="showFeatureInfo('fat_validation')">
+                <i class="fas fa-info-circle"></i> Learn More
+              </button>
+            </div>
+          </div>
+          <!-- Margin Report Validation Feature -->
+          <div class="feature-card" data-aos="fade-up" data-aos-delay="1140">
+            <div class="feature-icon" style="background: linear-gradient(135deg, var(--secondary) 0%, var(--primary) 100%);">
+              <i class="fas fa-not-equal"></i>
+            </div>
+            <div class="feature-content">
+              <h3>Margin Report Validation</h3>
+              <p>Pick a team, read the FAT Margin Report from staging and production at the same time, and compare every cell into a color-coded Excel sheet.</p>
+              <ul class="feature-benefits">
+                <li><i class="fas fa-check-circle"></i> Team-only selection, both environments in parallel</li>
+                <li><i class="fas fa-check-circle"></i> Staging and production sheets saved as Excel</li>
+                <li><i class="fas fa-check-circle"></i> Downloadable green/red/amber result sheet</li>
+              </ul>
+            </div>
+            <div class="feature-actions">
+              <%= link_to margin_report_validations_path, class: "btn-primary" do %>
+                <i class="fas fa-not-equal"></i> Start Validation
+              <% end %>
+              <button class="btn-outline-primary" onclick="showFeatureInfo('margin_report_validation')">
+                <i class="fas fa-info-circle"></i> Learn More
+              </button>
+            </div>
+          </div>
+          <!-- Cost Analytics Validation Feature -->
+          <div class="feature-card" data-aos="fade-up" data-aos-delay="1145">
+            <div class="feature-icon" style="background: linear-gradient(135deg, var(--primary) 0%, var(--secondary) 100%);">
+              <i class="fas fa-equals"></i>
+            </div>
+            <div class="feature-content">
+              <h3>Cost Analytics Validation</h3>
+              <p>Pick a team and one environment, then check each Cost Analytics generic group's grand totals against that same environment's Margin Report.</p>
+              <ul class="feature-benefits">
+                <li><i class="fas fa-check-circle"></i> One environment, every generic group</li>
+                <li><i class="fas fa-check-circle"></i> Twelve totals per group, both quarters</li>
+                <li><i class="fas fa-check-circle"></i> Downloadable result sheet for exact, rounded, and mismatched totals</li>
+              </ul>
+            </div>
+            <div class="feature-actions">
+              <%= link_to cost_analytics_validations_path, class: "btn-primary" do %>
+                <i class="fas fa-equals"></i> Start Validation
+              <% end %>
+              <button class="btn-outline-primary" onclick="showFeatureInfo('cost_analytics_validation')">
+                <i class="fas fa-info-circle"></i> Learn More
+              </button>
+            </div>
+          </div>
+          <!-- Cost Analytics Detail Feature -->
+          <div class="feature-card" data-aos="fade-up" data-aos-delay="1146">
+            <div class="feature-icon" style="background: linear-gradient(135deg, var(--primary) 0%, var(--secondary) 100%);">
+              <i class="fas fa-table"></i>
+            </div>
+            <div class="feature-content">
+              <h3>Cost Analytics Detail</h3>
+              <p>Pick a team and one environment, pull every Cost Analytics row, then check each brand and the Grand Total against the database.</p>
+              <ul class="feature-benefits">
+                <li><i class="fas fa-check-circle"></i> Every brand and Grand Total, as displayed</li>
+                <li><i class="fas fa-check-circle"></i> Six figures checked against UtilizationReport and PurchaseHistory</li>
+                <li><i class="fas fa-check-circle"></i> Pass, mismatch, and missing shown on the pull</li>
+              </ul>
+            </div>
+            <div class="feature-actions">
+              <%= link_to cost_analytics_details_path, class: "btn-primary" do %>
+                <i class="fas fa-play"></i> Start
+              <% end %>
+              <button class="btn-outline-primary" onclick="showFeatureInfo('cost_analytics_detail')">
+                <i class="fas fa-info-circle"></i> Learn More
+              </button>
+            </div>
+          </div>
+          <!-- FIQ Utilization Versions Feature -->
+          <div class="feature-card" data-aos="fade-up" data-aos-delay="1147">
+            <div class="feature-icon" style="background: linear-gradient(135deg, var(--primary) 0%, var(--secondary) 100%);">
+              <i class="fas fa-layer-group"></i>
+            </div>
+            <div class="feature-content">
+              <h3>FIQ Utilization Versions</h3>
+              <p>Pick the credentials, then a background job opens FIQ on localhost:3000 and saves a Utilization Report version for every conversion criterion and filter combination.</p>
+              <ul class="feature-benefits">
+                <li><i class="fas fa-check-circle"></i> Local FIQ only, staging and production are refused</li>
+                <li><i class="fas fa-check-circle"></i> Seeded, repeatable combinations in tiers</li>
+                <li><i class="fas fa-check-circle"></i> Every version recorded, results exported to Excel or CSV</li>
+              </ul>
+            </div>
+            <div class="feature-actions">
+              <%= link_to fiq_automations_path, class: "btn-primary" do %>
+                <i class="fas fa-play"></i> Start
+              <% end %>
+              <button class="btn-outline-primary" onclick="showFeatureInfo('fiq_automation')">
                 <i class="fas fa-info-circle"></i> Learn More
               </button>
             </div>
@@ -1755,6 +1876,21 @@
       const content = document.getElementById('modalContent');
       
       const featureInfo = {
+        daily_tasks: {
+          title: 'Daily Tasks',
+          description: 'A private daily work log. Record tasks you completed here or in other applications so your day is documented in one place.',
+          features: [
+            'Log date, session (Morning / Afternoon / Full Day), category, status, application, link and notes',
+            'Each user sees only their own entries',
+            'Admins get a read-only team view with a live "who logged today" summary',
+            'Separate logs page grouped by day, with filters and inline Edit / Delete on your own entries'
+          ],
+          benefits: [
+            'Replaces ad-hoc status messages with a searchable record',
+            'Gives leads visibility into daily coverage without extra meetings',
+            'Keeps an honest audit trail because only the author can edit an entry'
+          ]
+        },
         excel: {
           title: 'Excel Validation',
           description: 'Our Excel Validation tool provides comprehensive data validation capabilities for your spreadsheets with advanced error detection and automated processing.',
@@ -2033,6 +2169,65 @@
             'Check the live Overview screen without changing FAT data',
             'Keep each validation run and its pass/fail rows in OG',
             'Leave the highlighted Chrome window open for review'
+          ]
+        },
+        cost_analytics_validation: {
+          title: 'Cost Analytics Validation',
+          description: 'Sign in to one FAT environment, read the Margin Report, then open every generic group on Cost Analytics for those same quarters and compare the six grand totals.',
+          features: [
+            'Choose Staging or Production and team 198, 209, or 147',
+            'Quarters are taken from the Margin Report so both screens use the same pair',
+            'Each generic group contributes twelve figures: six metrics across two quarters',
+            'Whole-dollar and whole-percent Margin Report figures count as aligned when the grand total rounds to them'
+          ],
+          benefits: [
+            'Catch a Cost Analytics total that drifted from the Margin Report before it is trusted',
+            'Keep the raw Margin Report and Cost Analytics sheets next to the result',
+            'See rounding gaps separately from real mismatches'
+          ]
+        },
+        fiq_automation: {
+          title: 'FIQ Utilization Versions',
+          description: 'Opens Drug Savings (FIQ) on this computer with Selenium and saves one Utilization Report version for each combination of conversion criterion and filters, using FIQ\'s own Save Version button.',
+          features: [
+            'Choose the credentials; the password is read from the OG environment',
+            'Runs only against http://localhost:3000, staging and production are refused',
+            'Combinations are built from a seed in tiers: baseline, one value, two values, Select All, then sampled multi-filter sets',
+            'Each saved version is reopened and its totals compared with the live screen'
+          ],
+          benefits: [
+            'Creates repeatable test data in a local FIQ',
+            'Every version name and history id is recorded so the team can clean up through FIQ',
+            'A stopped or failed run resumes from the pending combinations and never saves one twice'
+          ]
+        },
+        cost_analytics_detail: {
+          title: 'Cost Analytics Detail',
+          description: 'Sign in to one FAT environment, pull every Cost Analytics brand row, then validate the six quarterly figures against the database.',
+          features: [
+            'Choose Staging or Production and team 198, 209, or 147',
+            'Every brand row and Grand Total is kept as displayed on the screen',
+            'Validate compares those values with UtilizationReport, PurchaseHistory, and NewBiosimilarPrice',
+            'Pass is green, a mismatch is red, and a missing input stays missing instead of becoming zero'
+          ],
+          benefits: [
+            'Review the exact Cost Analytics values behind each grand total',
+            'Open any generic group on Cost Analytics from its results'
+          ]
+        },
+        margin_report_validation: {
+          title: 'Margin Report Validation',
+          description: 'Sign in to staging and production for the selected team, read the full Margin Report table from each, save both as Excel sheets, and compare them cell by cell.',
+          features: [
+            'Only the team is chosen; staging and production are read in parallel Sidekiq jobs',
+            'Every header and row of the Margin Report table is captured as displayed',
+            'Rows are matched by medication name and columns by header, never by position',
+            'Result workbook with Summary, Side by Side, and Differences sheets'
+          ],
+          benefits: [
+            'Spot staging/production drift before a release reaches customers',
+            'Keep the raw staging and production sheets next to the result for audits',
+            'Download every workbook straight from the run page'
           ]
         },
         brand_mapping: {

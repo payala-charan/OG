@@ -33,7 +33,8 @@ class FeatureCatalog
           icon: "fa-layer-group",
           motion: "orbit",
           features: [
-            Feature.new(id: "features", name: "All Features", icon: "fa-th-large", path_helper: :features_path, kind: "home", hint: "Dashboard")
+            Feature.new(id: "features", name: "All Features", icon: "fa-th-large", path_helper: :features_path, kind: "home", hint: "Dashboard"),
+            Feature.new(id: "daily_tasks", name: "Daily Tasks", icon: "fa-clipboard-check", path_helper: :daily_tasks_path, kind: "task", hint: "Log and review daily work")
           ]
         ),
         Category.new(
@@ -46,7 +47,9 @@ class FeatureCatalog
             Feature.new(id: "rankings", name: "Rankings Validation", icon: "fa-list-ol", path_helper: :ranking_records_path, kind: "task", hint: "Verify rankings"),
             Feature.new(id: "tally", name: "Excel Tally Validation", icon: "fa-balance-scale", path_helper: :tally_validations_path, kind: "task", hint: "Reconcile totals"),
             Feature.new(id: "insurance_pref", name: "Insurance Preference Validator", icon: "fa-shield-alt", path_helper: :insurance_preference_validations_path, kind: "task", hint: "Biosimilar vs master plans"),
-            Feature.new(id: "fat_validation", name: "FAT Auto Validation", icon: "fa-check-circle", path_helper: :fat_validations_path, kind: "task", hint: "Overview opportunity vs FAT")
+            Feature.new(id: "fat_validation", name: "FAT Auto Validation", icon: "fa-check-circle", path_helper: :fat_validations_path, kind: "task", hint: "Overview opportunity vs FAT"),
+            Feature.new(id: "margin_report_validation", name: "Margin Report Validation", icon: "fa-not-equal", path_helper: :margin_report_validations_path, kind: "task", hint: "Staging vs production Margin Report"),
+            Feature.new(id: "cost_analytics_detail", name: "Cost Analytics Detail", icon: "fa-table", path_helper: :cost_analytics_details_path, kind: "task", hint: "Brand values checked against the database")
           ]
         ),
         Category.new(
@@ -95,6 +98,7 @@ class FeatureCatalog
             Feature.new(id: "automations", name: "Automations", icon: "fa-play-circle", path_helper: :automations_path, kind: "task", hint: "Run workflows"),
             Feature.new(id: "browser_tests", name: "Browser Tests", icon: "fa-vials", path_helper: :run_automation_path, kind: "task", hint: "Run Capybara tests", http_method: :post),
             Feature.new(id: "scheduler", name: "Auto Scheduler", icon: "fa-calendar-alt", path_helper: :automation_schedules_path, kind: "task", hint: "Schedule jobs"),
+            Feature.new(id: "fiq_automation", name: "FIQ Utilization Versions", icon: "fa-layer-group", path_helper: :fiq_automations_path, kind: "task", hint: "Save versions in local FIQ"),
             Feature.new(id: "alerts", name: "Alert Hub", icon: "fa-bell", path_helper: :alert_emails_path, kind: "task", hint: "Notify teams")
           ]
         ),
