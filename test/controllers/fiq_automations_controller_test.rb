@@ -57,6 +57,7 @@ class FiqAutomationsControllerTest < ActionDispatch::IntegrationTest
     assert_equal %w[highest_margin percent_margin low_cost], run.strategies
     assert_equal 300, run.max_combinations
     assert_equal 1, run.seed
+    refute run.cleanup_versions, "saved versions are kept in FIQ unless asked"
   end
 
   test "a staging address is refused and no run is created" do

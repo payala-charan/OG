@@ -187,7 +187,7 @@ class FiqAutomationsController < ApplicationController
     {
       mode: mode,
       full_criteria: boolean.cast(params[:full_criteria]) || false,
-      cleanup_versions: boolean.cast(params.fetch(:cleanup_versions, "1")) || false,
+      cleanup_versions: boolean.cast(params.fetch(:cleanup_versions, "0")) || false,
       row_tolerance: params[:row_tolerance].to_s.strip.presence || "0.02",
       total_tolerance: params[:total_tolerance].to_s.strip.presence || "1"
     }

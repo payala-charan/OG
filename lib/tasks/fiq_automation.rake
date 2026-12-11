@@ -45,7 +45,7 @@ namespace :fiq_automation do
 
   desc "Run the scenario checks in the foreground (export vs screen, version vs live). " \
        "TEAM=147 GROUPS='Pegfilgrastim' QUARTER='Quarter 3 2026' STRATEGIES=highest_margin,percent_margin,low_cost " \
-       "FULL=0 (1 = every pairwise row on every criterion) CLEANUP=1 (delete the versions it saves) " \
+       "FULL=0 (1 = every pairwise row on every criterion) CLEANUP=0 (1 = delete the versions it saves; by default they are kept) " \
        "ROW_TOL=0.02 TOTAL_TOL=1 VISIBLE=0 DRY_RUN=0 RESUME=<run id>"
   task scenarios: :environment do
     truthy = ->(name, default) { ActiveModel::Type::Boolean.new.cast(ENV.fetch(name, default)) }
@@ -67,7 +67,7 @@ namespace :fiq_automation do
         visible: truthy.call("VISIBLE", "0"),
         dry_run: truthy.call("DRY_RUN", "0"),
         full_criteria: truthy.call("FULL", "0"),
-        cleanup_versions: truthy.call("CLEANUP", "1"),
+        cleanup_versions: truthy.call("CLEANUP", "0"),
         row_tolerance: ENV.fetch("ROW_TOL", "0.02"),
         total_tolerance: ENV.fetch("TOTAL_TOL", "1"),
         groups: ENV.fetch("GROUPS", FiqAutomation::DEFAULT_GROUPS.join(",")).split(",").map(&:squish).compact_blank,

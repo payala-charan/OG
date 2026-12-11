@@ -55,6 +55,11 @@
     </div>
   </div>
 
+  <% kept = all.select { |c| c.fiq_version_name.present? && !(c.checks || {})["version_deleted"] } %>
+  <% if kept.any? %>
+    <div class="ca-alert notice"><%= pluralize(kept.size, "version") %> saved by this run <%= kept.size == 1 ? "is" : "are" %> kept in FIQ, named <code>OZ-<%= @run.id %>-…</code>. Each scenario's version name is in the table below and in the Excel export.</div>
+  <% end %>
+
   <%# ---- matrix: criterion x outcome --------------------------------- %>
   <% unless finished.empty? %>
     <div class="ca-card">
@@ -210,7 +215,7 @@
           <tr>
             <th>#</th><th>Scenario</th><th>Criterion</th><th>Filters</th><th>Result</th>
             <% FiqAutomation::ScenarioExplainer::CHECK_ORDER.each do |check| %><th class="sd-check-col"><%= FiqAutomation::ScenarioExplainer::CHECK_LABELS[check] %></th><% end %>
-            <th>Rows</th><th>Time</th>
+            <th>Saved version</th><th>Rows</th><th>Time</th>
           </tr>
         </thead>
         <tbody>
@@ -258,6 +263,7 @@
                   <% else %><span class="sd-x" title="Failed">✗</span><% end %>
                 </td>
               <% end %>
+              <td><% if c.fiq_version_name.present? %><code><%= c.fiq_version_name %></code><div class="fa-hint"><%= (c.checks || {})["version_deleted"] ? "deleted" : "kept in FIQ" %></div><% else %>—<% end %></td>
               <td><%= c.row_count %></td>
               <td><%= c.duration_ms ? "#{(c.duration_ms / 1000.0).round}s" : "" %></td>
             </tr>

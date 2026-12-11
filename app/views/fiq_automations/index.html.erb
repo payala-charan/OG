@@ -204,7 +204,7 @@
             </div>
             <div class="fa-checks" style="margin-top:.6rem;">
               <%= hidden_field_tag :cleanup_versions, "0", id: nil %>
-              <label><%= check_box_tag :cleanup_versions, "1", true %> Delete each saved version after its checks</label>
+              <label><%= check_box_tag :cleanup_versions, "1", false %> Delete each saved version after its checks (off: versions are kept in FIQ)</label>
               <label><%= check_box_tag :full_criteria, "1", false %> Run every pairwise scenario on every criterion (63 instead of 21)</label>
             </div>
             <p class="fa-hint">Before each scenario the FIQ user's live row edits and bulk % for the group are reset.</p>
