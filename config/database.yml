@@ -58,7 +58,7 @@ development:
   # Read-only source for the database transfer dashboard. Rails must not migrate it.
   fat:
     <<: *default
-    database: <%= ENV.fetch("FAT_DATABASE", "nov_20") %>
+    database: <%= ENV.fetch("FAT_DATABASE", "dec_09") %>
     database_tasks: false
 
 test:

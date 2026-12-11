@@ -105,8 +105,8 @@ module FiqAutomation
       live_rows = Array(live["rows"]).index_by { |row| row["id"].to_s }
       version_rows = Array(version["rows"]).index_by { |row| row["id"].to_s }
 
-      (live_rows.keys - version_rows.keys).each { |id| diffs << diff(name, id, "row", "on live screen", "missing from version") }
-      (version_rows.keys - live_rows.keys).each { |id| diffs << diff(name, id, "row", "missing from live screen", "on version") }
+      (live_rows.keys - version_rows.keys).each { |id| diffs << diff(name, id, "row", "on live screen", "missing from version", label: label(live_rows[id])) }
+      (version_rows.keys - live_rows.keys).each { |id| diffs << diff(name, id, "row", "missing from live screen", "on version", label: label(version_rows[id])) }
 
       (live_rows.keys & version_rows.keys).each do |id|
         ROW_FIELDS.each do |field, (_header, kind)|
@@ -114,7 +114,7 @@ module FiqAutomation
           b = version_rows[id][field]
           next if same?(kind, a, b)
 
-          diffs << diff(name, id, field, "live #{a.inspect}", "version #{b.inspect}")
+          diffs << diff(name, id, field, "live #{a.inspect}", "version #{b.inspect}", label: label(live_rows[id]))
         end
       end
 
@@ -149,10 +149,10 @@ module FiqAutomation
         end
         compared += 1
         if wanted["percent"] && number(row["percent"])&.to_i != wanted["percent"].to_i
-          diffs << diff(name, id, "percent", "#{wanted['percent']}%", row["percent"].inspect)
+          diffs << diff(name, id, "percent", "#{wanted['percent']}%", row["percent"].inspect, label: label(row))
         end
         if wanted["product"] && text(row["product"]) != text(wanted["product"])
-          diffs << diff(name, id, "product", wanted["product"], row["product"].inspect)
+          diffs << diff(name, id, "product", wanted["product"], row["product"].inspect, label: label(row))
         end
       end
 
@@ -163,7 +163,7 @@ module FiqAutomation
 
           compared += 1
           actual = number(row["percent"])&.to_i
-          diffs << diff(name, id, "percent", "#{percent}%", row["percent"].inspect) unless actual == percent.to_i
+          diffs << diff(name, id, "percent", "#{percent}%", row["percent"].inspect, label: label(row)) unless actual == percent.to_i
         end
       end
 
@@ -179,10 +179,10 @@ module FiqAutomation
         next if same?(kind, screen_value, export_value)
 
         if kind == :money && number(screen_value).nil? && number(export_value)&.zero?
-          warnings << diff(name, position, field, "missing on screen", "#{export_value} in export", id: row["id"])
+          warnings << diff(name, position, field, "missing on screen", "#{export_value} in export", id: row["id"], label: label(row))
           next
         end
-        diffs << diff(name, position, field, "screen #{screen_value.inspect}", "export #{export_value.inspect}", id: row["id"])
+        diffs << diff(name, position, field, "screen #{screen_value.inspect}", "export #{export_value.inspect}", id: row["id"], label: label(row))
       end
     end
 
@@ -250,8 +250,19 @@ module FiqAutomation
       value.to_s.squish.then { |string| BLANK_TEXT.include?(string) ? "" : string }
     end
 
-    def diff(check, row, field, expected, actual, id: nil)
-      { "check" => check, "row" => row&.to_s, "id" => id&.to_s, "field" => field, "expected" => expected.to_s, "actual" => actual.to_s }.compact
+    def diff(check, row, field, expected, actual, id: nil, label: nil)
+      { "check" => check, "row" => row&.to_s, "id" => id&.to_s, "label" => label, "field" => field,
+        "expected" => expected.to_s, "actual" => actual.to_s }.compact
+    end
+
+    # "MEDICARE · FULPHILA → Rolvedon", how a person finds the row on screen.
+    def label(row)
+      return nil if row.nil?
+
+      payer = text(row["payer"])
+      brand = text(row["brand"])
+      product = text(row["product"])
+      [ [ payer, brand ].reject(&:empty?).join(" · "), product ].reject(&:empty?).join(" → ").presence
     end
 
     def build(name, compared, diffs, warnings)

@@ -2,6 +2,7 @@
 
 require "test_helper"
 require "sidekiq/testing"
+require "minitest/mock"
 
 class FiqAutomationsControllerTest < ActionDispatch::IntegrationTest
   setup do
@@ -202,26 +203,80 @@ class FiqAutomationsControllerTest < ActionDispatch::IntegrationTest
     assert_select ".ca-alert.warn", text: /1 versions were created in FIQ/
   end
 
-  test "a scenario run's page shows its pairwise and focused tiers, the filter values used and each scenario's checks" do
-    run = create_run(status: :completed)
-    run.update!(mode: "scenarios", tier_counts: { "Pegfilgrastim" => {
-      "tiers" => { "pairwise" => { "planned" => 21, "generated" => 21, "cut" => 0 }, "focused" => { "planned" => 6, "generated" => 6, "cut" => 0 } },
-      "catalog" => { "hospitals" => 2, "departments" => 1, "payors" => 3, "products" => 2 }, "per_strategy" => 27,
-      "anchor" => { "hospitals" => "North Hospital", "departments" => "Oncology", "payors" => "Aetna", "products" => "Alpha" }
-    } })
-    add_combination(run, 1, strategy: "low_cost", tier: "focused", status: "version_mismatch", scenario: { "name" => "F edit under filter then clear" },
-                            checks: { "version_vs_live" => { "passed" => false, "compared" => 64, "diffs" => 1, "warnings" => 0 } },
-                            diffs: [ { "check" => "version_vs_live", "row" => "76434", "field" => "percent", "expected" => "live \"40\"", "actual" => "version \"100\"" } ])
+  test "a scenario run's page says what failed, in which scenarios, with the values and the steps to reproduce" do
+    run = scenario_run
+    diff = { "check" => "version_vs_live", "row" => "3", "id" => "76434", "label" => "Aetna · Alpha → Beta", "field" => "percent", "expected" => "live \"40\"", "actual" => "version \"100\"" }
+    [ 1, 2 ].each do |seq|
+      add_combination(run, seq, strategy: "low_cost", tier: "focused", status: "version_mismatch",
+                                scenario: { "name" => "F edit under filter then clear", "focus" => "edit_under_filter_then_clear", "edit_percent" => 40 },
+                                filters: { "payors" => [ "Aetna" ] },
+                                checks: { "live_export" => { "passed" => true }, "version_vs_live" => { "passed" => false, "compared" => 64, "diffs" => 1 } },
+                                diffs: [ diff ])
+    end
+    add_combination(run, 3, strategy: "low_cost", tier: "pairwise", status: "passed", scenario: { "name" => "P", "bulk" => "none", "edit" => "none" },
+                            checks: { "live_export" => { "passed" => true } })
     run.refresh_status_counts!
 
     get fiq_automation_path(run)
 
     assert_response :success
-    assert_select ".fa-tiers td", text: "Pairwise"
-    assert_select ".fa-tiers td", text: "Focused"
-    assert_match "North Hospital", response.body
-    assert_match "F edit under filter then clear", response.body
-    assert_match "version_vs_live: fail", response.body
+    assert_select ".sd-verdict-fail", text: /2 of 3 scenarios did not pass, from 1 distinct problem/
+    assert_select ".sd-finding", 1
+    assert_select ".sd-finding h3", text: /Saved version vs live screen: Conv. % differ on Aetna · Alpha → Beta/
+    assert_select ".sd-finding a.sd-chip", 2
+    assert_select ".sd-finding .sd-diff td.fa-diff", text: "100"
+    assert_select ".sd-finding th", text: "Saved version"
+    assert_select ".sd-finding ol.sd-steps li", text: /Edit a row|set Conv. % to 40%/
+    assert_select ".sd-finding ol.sd-steps li", text: /Clear the filters/
+    assert_select ".sd-matrix td.sd-fail-cell", text: "2"
+    assert_select "#scenario-3 .sd-ok"
+    assert_select "#scenario-1 .sd-x"
+    assert_select "#ai-review form button", text: "Run AI review"
+  end
+
+  test "the run page shows a finished AI review next to its problem" do
+    run = scenario_run
+    add_combination(run, 1, strategy: "low_cost", tier: "pairwise", status: "export_mismatch", scenario: { "name" => "P", "bulk" => "none", "edit" => "none" },
+                            checks: { "live_export" => { "passed" => false } },
+                            diffs: [ { "check" => "live_export", "row" => "TOTAL", "field" => "total_margin", "expected" => "screen \"$10\"", "actual" => "export \"$12\"" } ])
+    run.refresh_status_counts!
+    key = FiqAutomation::ScenarioExplainer.new(run).findings.first.key
+    run.update_columns(ai_review: { "status" => "done", "model" => "gpt-test", "generated_at" => Time.current.iso8601, "overview" => "One export total is off.",
+                                    "findings" => [ { "key" => key, "summary" => "The export margin total is $2 higher.", "confidence" => "medium",
+                                                      "reproduce_steps" => [ "Open the screen", "Export Roll up" ] } ] })
+
+    get fiq_automation_path(run)
+
+    assert_select ".sd-ai-overview", text: "One export total is off."
+    assert_select ".sd-finding .sd-ai p", text: "The export margin total is $2 higher."
+    assert_select ".sd-finding ol.sd-steps li", text: "Export Roll up"
+    assert_select "#ai-review form button", text: "Run AI review again"
+  end
+
+  test "review queues the AI review of a finished scenario run, and refuses other runs" do
+    run = scenario_run
+    post review_fiq_automation_path(run)
+    assert_redirected_to fiq_automation_path(run, anchor: "ai-review")
+    assert_equal "queued", run.reload.ai_review["status"]
+    assert_equal [ [ run.id ] ], FiqAutomationReviewJob.jobs.map { |job| job["args"] }
+
+    plain = create_run(status: :completed)
+    post review_fiq_automation_path(plain)
+    assert_equal 1, FiqAutomationReviewJob.jobs.size
+    assert_equal({}, plain.reload.ai_review)
+  end
+
+  test "groups lists the team's FIQ drug groups as json" do
+    result = FiqAutomation::GroupCatalog::Result.new(groups: [ "Bevacizumab", "Pegfilgrastim" ], error: nil)
+    FiqAutomation::GroupCatalog.stub(:for_team, ->(team_id) { team_id == "198" ? result : flunk("wrong team #{team_id}") }) do
+      get groups_fiq_automations_path(team_id: "198", format: :json)
+    end
+    assert_equal({ "groups" => [ "Bevacizumab", "Pegfilgrastim" ], "error" => nil }, JSON.parse(response.body))
+  end
+
+  test "ticked groups and typed groups are both started" do
+    post fiq_automations_path, params: { team_id: "147", quarter: "Quarter 3 2026", groups: [ "Filgrastim", "Pegfilgrastim" ], other_groups: "Rituximab, Filgrastim" }
+    assert_equal [ "Filgrastim", "Pegfilgrastim", "Rituximab" ], FiqAutomationRun.order(:id).last.groups
   end
 
   test "export gives csv and xlsx with the same filters as the table" do
@@ -283,11 +338,17 @@ class FiqAutomationsControllerTest < ActionDispatch::IntegrationTest
   test "the index shows the form with the defaults and the recent runs" do
     create_run(status: :completed)
 
-    get fiq_automations_path
+    lists = { "147" => [ "Filgrastim", "Pegfilgrastim" ], "198" => [ "Bevacizumab", "Pegfilgrastim", "Rituximab" ] }
+    FiqAutomation::GroupCatalog.stub(:for_team, ->(team_id) { FiqAutomation::GroupCatalog::Result.new(groups: lists.fetch(team_id.to_s, []), error: nil) }) do
+      get fiq_automations_path
+    end
 
     assert_response :success
     assert_select "select#team_id"
-    assert_select "input#groups[value=?]", "Pegfilgrastim"
+    assert_select ".fa-group-list[data-team='147'] input[name='groups[]']", 2
+    assert_select ".fa-group-list[data-team='147'] input[name='groups[]'][value='Pegfilgrastim'][checked]"
+    assert_select ".fa-group-list[data-team='198'][hidden] input[name='groups[]'][disabled]", 3
+    assert_select "input#other_groups"
     assert_select "input#seed[value=?]", "1"
     assert_select "input#max_combinations[value=?]", "300"
     assert_select "input[type=checkbox][name='strategies[]']", 3
@@ -302,6 +363,12 @@ class FiqAutomationsControllerTest < ActionDispatch::IntegrationTest
       team_id: "147", base_url: "http://localhost:3000", groups: [ "Pegfilgrastim" ], quarter: "Quarter 3 2026",
       strategies: [ "low_cost" ], seed: 1, status: status
     )
+  end
+
+  def scenario_run
+    run = create_run(status: :completed)
+    run.update!(mode: "scenarios")
+    run
   end
 
   def add_combination(run, seq, **attrs)

@@ -54,6 +54,21 @@
   <% end %>
 
   <div class="ca-card">
+    <script>
+      document.addEventListener("DOMContentLoaded", function () {
+        var select = document.getElementById("team_id");
+        if (!select) return;
+        function show() {
+          document.querySelectorAll(".fa-group-list").forEach(function (list) {
+            var on = list.dataset.team === select.value;
+            list.hidden = !on;
+            list.querySelectorAll("input").forEach(function (input) { input.disabled = !on; });
+          });
+        }
+        select.addEventListener("change", show);
+        show();
+      });
+    </script>
     <%= form_with url: fiq_automations_path, method: :post, local: true, data: { turbo: false } do %>
       <div class="fa-form-grid">
         <div class="fa-field">
@@ -61,10 +76,23 @@
           <%= select_tag :team_id, options_for_select(@team_options, "147") %>
           <p class="fa-hint">The password is read from the OG environment and never stored.</p>
         </div>
-        <div class="fa-field">
-          <label for="groups">Drug groups</label>
-          <%= text_field_tag :groups, FiqAutomation::DEFAULT_GROUPS.join(", ") %>
-          <p class="fa-hint">Comma separated. More groups can be added.</p>
+        <div class="fa-field" style="grid-column: 1 / -1;">
+          <label>Drug groups</label>
+          <% @group_lists.each do |team_id, result| %>
+            <div class="fa-group-list" data-team="<%= team_id %>" <%= 'hidden' unless team_id == "147" %>>
+              <% if result.groups.any? %>
+                <div class="fa-checks">
+                  <% result.groups.each do |group| %>
+                    <label><%= check_box_tag "groups[]", group, FiqAutomation::DEFAULT_GROUPS.include?(group), id: nil, disabled: team_id != "147" %> <%= group %></label>
+                  <% end %>
+                </div>
+                <p class="fa-hint"><%= result.groups.size %> generic name groups in FIQ for team <%= team_id %>.</p>
+              <% else %>
+                <p class="fa-hint">FIQ's groups could not be read<%= ": #{result.error}" if result.error %>. Type them below.</p>
+              <% end %>
+            </div>
+          <% end %>
+          <%= text_field_tag :other_groups, nil, placeholder: "Other groups, comma separated (optional)", style: "margin-top:.5rem;" %>
         </div>
         <div class="fa-field">
           <label for="quarter">Quarter</label>

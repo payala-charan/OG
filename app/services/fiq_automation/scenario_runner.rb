@@ -206,7 +206,9 @@ module FiqAutomation
       version = capture("version")
       check(checks.version_vs_live("version_vs_live", live: live, version: version))
 
+      @screen_rows_before_edit = version["rows"]
       edit = @screen.edit_row(percent: @scenario["version_edit_percent"])
+      note_edit(edit, "percent")
       resaved = @screen.resave_version
       @combination.flash_message = [ @combination.flash_message, resaved["flash"] ].compact.join(" | ")
       if resaved["history_id"].present? && resaved["history_id"] != @combination.fiq_history_id
@@ -230,7 +232,7 @@ module FiqAutomation
       @screen.open_live(group: @combination.group, quarter_id: @quarter_id, strategy: @combination.strategy)
       @screen.apply_bulk_percentage(@scenario["live_bulk_percent"])
       prompt = @screen.open_saved_from_list(saved["version_name"], discard: true)
-      @checks_notes = { "leave_prompt_shown" => prompt }
+      (@checks_notes ||= {})["leave_prompt_shown"] = prompt
       version = capture("version")
       check_export("version_export", version)
       check(checks.version_vs_live("version_vs_live (live bulk not carried in)", live: live, version: version))
@@ -269,15 +271,17 @@ module FiqAutomation
 
     # { row_id => { "percent" => 40 } } or { row_id => { "product" => "X" } }
     def apply_scenario_edit
-      case @scenario["edit"]
-      when "percent"
+      return {} unless %w[percent product].include?(@scenario["edit"])
+
+      @screen_rows_before_edit = @screen.capture_rows["rows"]
+      if @scenario["edit"] == "percent"
         edit = @screen.edit_row(percent: @scenario["edit_percent"])
+        note_edit(edit, "percent")
         { edit["id"] => { "percent" => edit["percent"] } }
-      when "product"
-        edit = @screen.edit_row(product: :other)
-        { edit["id"] => { "product" => edit["product"] } }
       else
-        {}
+        edit = @screen.edit_row(product: :other)
+        note_edit(edit, "product")
+        { edit["id"] => { "product" => edit["product"] } }
       end
     end
 
@@ -338,6 +342,14 @@ module FiqAutomation
 
     def check(result)
       @checks << result
+    end
+
+    # Which rows the scenario edited, for the reproduction steps.
+    def note_edit(edit, kind)
+      row = Array(@screen_rows_before_edit).find { |r| r["id"].to_s == edit["id"].to_s }
+      label = [ [ row&.dig("payer"), row&.dig("brand") ].compact.join(" · "), row&.dig("product") ].compact_blank.join(" → ").presence
+      (@checks_notes ||= {})["edited_rows"] = Array(@checks_notes["edited_rows"]) +
+                                               [ { "id" => edit["id"].to_s, "kind" => kind, "value" => edit[kind == "product" ? "product" : "percent"], "label" => label }.compact ]
     end
 
     def checks
@@ -417,6 +429,7 @@ module FiqAutomation
     ensure
       @extra_history_ids = nil
       @checks_notes = nil
+      @screen_rows_before_edit = nil
     end
   end
 end

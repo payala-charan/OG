@@ -87,6 +87,18 @@ namespace :fiq_automation do
     exit 1 if FiqAutomation::ScenarioReport.new(run).findings?
   end
 
+  desc "AI review of a finished scenario run's failures (names masked before sending). RUN=<id>"
+  task review: :environment do
+    run = FiqAutomationRun.find(ENV.fetch("RUN"))
+    abort "Run ##{run.id} is not a finished scenario run." unless run.scenarios? && run.finished?
+
+    review = FiqAutomation::AiReview.new(run).call
+    puts "AI review of run ##{run.id}: #{review['status']}#{" (#{review['model']})" if review['model']}"
+    puts review["error"] if review["error"]
+    puts review["overview"] if review["overview"]
+    abort if %w[failed unavailable].include?(review["status"])
+  end
+
   desc "Print a run's scenario results. RUN=<id> FORMAT=text|json"
   task report: :environment do
     run = FiqAutomationRun.find(ENV.fetch("RUN") { FiqAutomationRun.order(:id).last&.id })
