@@ -32,3 +32,42 @@
   .sd-st-export_mismatch, .sd-st-version_mismatch, .sd-st-expectation_failed, .sd-st-filter_mismatch, .sd-st-totals_mismatch { background: #FFEB9C; color: #9C5700; }
   .sd-st-error, .sd-st-duplicate_name { background: #FFC7CE; color: #9C0006; }
 </style>
+<style>
+  .sd-hero-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; flex-wrap: wrap; }
+  .sd-eyebrow { font-size: .75rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: #4361ee; }
+  .sd-hero h1 { display: flex; align-items: center; gap: .6rem; margin: .1rem 0 0; }
+  .sd-hero h1 .ca-chip { font-size: .8rem; }
+  .sd-meta { display: flex; flex-wrap: wrap; gap: .4rem .6rem; margin-top: .9rem; }
+  .sd-meta span { background: var(--og-surface-2, #f3f4f8); border-radius: 999px; padding: .25rem .7rem; font-size: .82rem; }
+  .sd-meta b { color: var(--og-muted, #6b7280); font-weight: 600; margin-right: .2rem; }
+  .sd-progress, .sd-mini { display: flex; height: .75rem; border-radius: 999px; overflow: hidden; background: #eef0f4; margin-top: 1rem; }
+  .sd-mini { height: .45rem; margin: .45rem 0 .3rem; }
+  .sd-p-passed { background: #34a853; } .sd-p-failed { background: #f29900; } .sd-p-error { background: #d93025; } .sd-p-skipped { background: #9ca3af; } .sd-p-pending { background: #dfe3ea; }
+  .sd-legend { display: flex; flex-wrap: wrap; gap: .3rem 1.1rem; margin-top: .5rem; font-size: .85rem; align-items: center; }
+  .sd-dot { display: inline-block; width: .65rem; height: .65rem; border-radius: 50%; margin-right: .3rem; vertical-align: -1px; }
+  .sd-legend-total { margin-left: auto; color: var(--og-muted, #6b7280); }
+  .sd-nav { position: sticky; top: 0; z-index: 5; display: flex; gap: .4rem; flex-wrap: wrap; padding: .5rem; margin-bottom: 1rem; background: rgba(255,255,255,.92); backdrop-filter: blur(6px); border: 1px solid var(--og-line, #e5e7eb); border-radius: 12px; }
+  .sd-nav a { padding: .35rem .8rem; border-radius: 999px; text-decoration: none; color: inherit; font-weight: 600; font-size: .88rem; }
+  .sd-nav a:hover { background: #eef2ff; color: #3730a3; }
+  .sd-nav a b { background: #e5e7eb; border-radius: 999px; padding: 0 .45rem; margin-left: .25rem; font-size: .75rem; }
+  .sd-groups { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: .7rem; margin-top: .8rem; }
+  .sd-group { text-align: left; border: 1px solid var(--og-line, #e5e7eb); border-left: 5px solid #9ca3af; border-radius: 10px; padding: .7rem .8rem; background: var(--og-surface, #fff); cursor: pointer; font: inherit; color: inherit; }
+  .sd-group:hover { box-shadow: 0 4px 14px rgba(0,0,0,.08); }
+  .sd-group-pass { border-left-color: #34a853; } .sd-group-fail { border-left-color: #d93025; } .sd-group-wait { border-left-color: #c7ccd6; }
+  .sd-group-name { display: block; font-weight: 800; }
+  .sd-group-state { display: block; font-size: .8rem; font-weight: 700; margin-top: .1rem; }
+  .sd-group-pass .sd-group-state { color: #137333; } .sd-group-fail .sd-group-state { color: #b3261e; } .sd-group-wait .sd-group-state { color: #6b7280; }
+  .sd-group-counts { display: block; font-size: .75rem; color: var(--og-muted, #6b7280); }
+  .sd-toolbar { display: flex; flex-wrap: wrap; gap: .7rem; margin: 1rem 0 .4rem; align-items: end; }
+  .sd-toolbar label { display: flex; flex-direction: column; font-size: .78rem; font-weight: 700; color: var(--og-muted, #6b7280); gap: .25rem; }
+  .sd-toolbar select, .sd-toolbar input { padding: .5rem .6rem; border: 1px solid var(--og-line-strong, #d1d5db); border-radius: 8px; font-size: .88rem; color: inherit; background: var(--og-bg-alt, #fff); }
+  .sd-grow { flex: 1 1 220px; }
+  .sd-empty { text-align: center; color: var(--og-muted, #6b7280); padding: 1.5rem; }
+  .sd-scenarios td { font-size: .82rem; }
+</style>
+<style>
+  .sd-verdict-sub { margin-top: .35rem; color: var(--og-muted, #4b5563); }
+  .sd-more { display: inline; } .sd-more summary { display: inline; cursor: pointer; color: #4361ee; font-weight: 700; font-size: .8rem; margin-left: .3rem; }
+  .sd-ft { max-width: 220px; font-size: .78rem !important; color: var(--og-muted, #4b5563); }
+</style>
+<style>.sd-chips { margin: .8rem 0; }</style>

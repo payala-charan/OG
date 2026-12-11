@@ -235,6 +235,23 @@ class FiqAutomationsControllerTest < ActionDispatch::IntegrationTest
     assert_select "#ai-review form button", text: "Run AI review"
   end
 
+  test "a run over several drug groups shows a card per group and marks each scenario for the filters" do
+    run = scenario_run
+    run.update!(groups: [ "Pegfilgrastim", "Filgrastim" ])
+    add_combination(run, 1, strategy: "low_cost", tier: "pairwise", status: "passed", scenario: { "bulk" => "none", "edit" => "none" }, checks: {})
+    add_combination(run, 2, group: "Filgrastim", strategy: "low_cost", tier: "pairwise", status: "pending", scenario: { "bulk" => "none", "edit" => "none" })
+    run.refresh_status_counts!
+
+    get fiq_automation_path(run)
+
+    assert_select ".sd-group-pass[data-pick-group='Pegfilgrastim']", text: /All passed/
+    assert_select ".sd-group-wait[data-pick-group='Filgrastim']", text: /Not run yet/
+    assert_select "tr#scenario-1[data-result='passed'][data-group='Pegfilgrastim']"
+    assert_select "tr#scenario-2[data-result='pending'][data-group='Filgrastim']"
+    assert_select "#sd-f-group option[value='Filgrastim']"
+    assert_select ".sd-legend", text: /1 of 2 scenarios done/
+  end
+
   test "the run page shows a finished AI review next to its problem" do
     run = scenario_run
     add_combination(run, 1, strategy: "low_cost", tier: "pairwise", status: "export_mismatch", scenario: { "name" => "P", "bulk" => "none", "edit" => "none" },
