@@ -349,6 +349,8 @@ class FiqAutomationsControllerTest < ActionDispatch::IntegrationTest
     assert_select ".fa-group-list[data-team='147'] input[name='groups[]'][value='Pegfilgrastim'][checked]"
     assert_select ".fa-group-list[data-team='198'][hidden] input[name='groups[]'][disabled]", 3
     assert_select "input#other_groups"
+    assert_select "input[type=radio][name=mode][value=scenarios][checked]"
+    assert_select "table.db-runs td", text: /Filter combinations/
     assert_select "input#seed[value=?]", "1"
     assert_select "input#max_combinations[value=?]", "300"
     assert_select "input[type=checkbox][name='strategies[]']", 3

@@ -268,10 +268,12 @@ module FiqAutomation
       # preferred product. Reports its products so a product edit can choose one.
       EDIT_TARGET_SCRIPT = <<~'JS'
         const wanted = arguments[0];
+        const needOther = arguments[1];
         const rows = [...document.querySelectorAll('.uc-conversion-table-wrap tbody tr')].filter((tr) => tr.querySelector('input.conversion-percentage[data-id]'));
         const usable = (tr) => {
           const select = tr.querySelector('select.conversion-product');
-          return select && select.value && select.value !== 'Select Products' && select.value !== 'no_product';
+          if (!(select && select.value && select.value !== 'Select Products' && select.value !== 'no_product')) return false;
+          return !needOther || [...select.options].some((option) => option.value && option.value !== select.value && option.value !== 'Select Products' && option.value !== 'no_product');
         };
         const row = wanted ? rows.find((tr) => tr.querySelector('input.conversion-percentage').dataset.id === String(wanted)) : rows.find(usable);
         if (!row) return null;
@@ -477,8 +479,13 @@ module FiqAutomation
       # the first row of the page with a preferred product is edited. Returns
       # { "id", "product", "percent" } as asked for, for the expectations.
       def edit_row(percent: nil, product: :none, row_id: nil)
-        target = @driver.execute_script(EDIT_TARGET_SCRIPT, row_id&.to_s)
-        raise ScreenError, "No row with a preferred product to edit#{" (row #{row_id})" if row_id}." if target.nil?
+        need_other = product == :other
+        target = @driver.execute_script(EDIT_TARGET_SCRIPT, row_id&.to_s, need_other)
+        target ||= find_edit_target_on_other_pages(need_other) if row_id.nil?
+        raise ScreenError, "Row #{row_id} is not on the page." if target.nil? && row_id
+        if target.nil?
+          raise NothingToEdit, need_other ? "No row offers a second product to switch to, on any page." : "No row has a preferred product to edit, on any page."
+        end
 
         chosen = nil
         if product == :other
@@ -491,6 +498,25 @@ module FiqAutomation
 
         wait_edit_settled(target["id"])
         { "id" => target["id"], "product" => chosen, "percent" => percent }.compact
+      end
+
+      # The first page holds no row to edit: open pages 2, 3 ... until one does.
+      # The page stays open, so the edit happens where the row is.
+      def find_edit_target_on_other_pages(need_other)
+        text = @driver.execute_script("return (document.querySelector('.uc-pagination-page') || {}).textContent || ''").to_s
+        pages = text[/of\s+(\d+)/, 1].to_i
+        return nil if pages < 2
+
+        (2..pages).each do |page|
+          uri = URI.parse(current_url)
+          query = Rack::Utils.parse_nested_query(uri.query).merge("page" => page.to_s)
+          uri.query = Rack::Utils.build_nested_query(query)
+          navigate(uri.to_s)
+          wait_ready("Page #{page} of the Utilization Reports screen did not finish loading.")
+          target = @driver.execute_script(EDIT_TARGET_SCRIPT, nil, need_other)
+          return target if target
+        end
+        nil
       end
 
       # "Reset row edits" without the page's confirm box (the form is submitted

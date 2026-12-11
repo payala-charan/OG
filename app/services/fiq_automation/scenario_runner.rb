@@ -108,6 +108,9 @@ module FiqAutomation
       return outcome if outcome
 
       conclude
+    rescue NothingToEdit => e
+      finish(combination, "not_applicable", error_message: "Skipped: #{e.message}", page_url: (@screen.current_url rescue nil))
+      "not_applicable"
     ensure
       cleanup_version
     end

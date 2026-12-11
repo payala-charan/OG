@@ -11,6 +11,9 @@ module FiqAutomation
   class ConfigurationError < Error; end
   class RunInProgressError < Error; end
   class ScreenError < Error; end
+  # The scenario needs something the screen does not have (no row with a
+  # preferred product to edit), so it is skipped, not counted as an error.
+  class NothingToEdit < ScreenError; end
 
   # FIQ strategy => short code used in generated version names.
   STRATEGIES = {

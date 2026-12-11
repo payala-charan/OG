@@ -32,7 +32,7 @@ class FiqStubApp
   PER_PAGE = 3
 
   attr_reader :versions, :deleted_versions
-  attr_accessor :saved_units_offset, :bulk_percent, :export_cost_offset
+  attr_accessor :saved_units_offset, :bulk_percent, :export_cost_offset, :no_product_ids
 
   def initialize
     @versions = []
@@ -41,6 +41,7 @@ class FiqStubApp
     @saved_units_offset = 0
     @bulk_percent = 100
     @export_cost_offset = 0
+    @no_product_ids = []
   end
 
   def call(env)
@@ -219,7 +220,7 @@ class FiqStubApp
             <td class="payor_name table-cell"><%= h(row[:payor]) %></td>
             <td class="uc-quarter-col table-cell"><%= h(brand(row)) %></td>
             <td class="conversion_product"><span class="uc-preferred-name">Biosim</span>
-              <select class="conversion-product" data-id="<%= row[:id] %>"><option value="Biosim">Biosim</option><option value="Other">Other</option></select></td>
+              <% if no_product_ids.include?(row[:id]) %><select class="conversion-product" data-id="<%= row[:id] %>"><option value="no_product" selected>no_product</option></select><% else %><select class="conversion-product" data-id="<%= row[:id] %>"><option value="Biosim">Biosim</option><option value="Other">Other</option></select><% end %></td>
             <td class="total_units table-cell"><%= row[:units].to_f.round(2) %></td>
             <td class="conversion_percentage"><span class="uc-conv-cell"><input type="range" class="uc-row-percent-range" value="<%= bulk_percent %>">
               <input type="hidden" class="conversion-percentage" id="conversion_percentage_<%= row[:id] %>" data-id="<%= row[:id] %>" value="<%= bulk_percent %>"></span></td>

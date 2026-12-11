@@ -1,9 +1,26 @@
 <div class="ca-wrap">
   <%= render "fiq_automations/styles" %>
 
-  <div class="ca-hero">
-    <h1>FIQ Utilization Versions</h1>
-    <p>Pick the credentials, then press Start. A background job opens Drug Savings (FIQ) on this computer (<code>http://localhost:3000</code>) in Chrome, goes to the Utilization Reports screen, and saves one version for every combination of conversion criterion and filters, one after another. The versions are saved by FIQ's own Save Version button. OG only records which combinations it saved and what each one showed. Nothing is ever deleted in FIQ. This job creates data, so it refuses to run against staging or production.</p>
+  <%= render "fiq_automations/dashboard_styles" %>
+  <% scenario_runs = @runs.select(&:scenarios?).reject(&:dry_run) %>
+  <% last = scenario_runs.find(&:finished?) %>
+  <div class="ca-hero db-hero">
+    <div>
+      <h1>FIQ Utilization Report QA</h1>
+      <p>Drives Drug Savings (FIQ) on this computer (<code>http://localhost:3000</code>) in Chrome and checks the Utilization Reports screen: conversion criteria, filters, bulk %, row edits, saved versions and exports. It refuses staging and production.</p>
+    </div>
+    <div class="db-kpis">
+      <div class="db-kpi"><b><%= @runs.size %></b><span>recent runs</span></div>
+      <% if last %>
+        <% c = last.status_counts %>
+        <% done = c.except("pending").values.sum %>
+        <% ok = c["passed"].to_i %>
+        <%= link_to fiq_automation_path(last), class: "db-kpi db-kpi-#{ok == done ? 'pass' : 'fail'}" do %>
+          <b><%= ok %>/<%= done %></b><span>passed in run #<%= last.id %></span>
+        <% end %>
+      <% end %>
+      <div class="db-kpi db-kpi-<%= @worker_running ? 'pass' : 'fail' %>"><b><%= @worker_running ? "On" : "Off" %></b><span>Sidekiq worker</span></div>
+    </div>
   </div>
 
   <% if flash[:notice] %><div class="ca-alert notice"><%= flash[:notice] %></div><% end %>
@@ -54,97 +71,168 @@
   <% end %>
 
   <div class="ca-card">
+    <h2 style="margin-top:0;">Start a run</h2>
     <script>
       document.addEventListener("DOMContentLoaded", function () {
         var select = document.getElementById("team_id");
-        if (!select) return;
-        function show() {
+        function showGroups() {
           document.querySelectorAll(".fa-group-list").forEach(function (list) {
             var on = list.dataset.team === select.value;
             list.hidden = !on;
             list.querySelectorAll("input").forEach(function (input) { input.disabled = !on; });
           });
+          countGroups();
         }
-        select.addEventListener("change", show);
-        show();
+        function countGroups() {
+          var n = document.querySelectorAll(".fa-group-list:not([hidden]) input[name='groups[]']:checked").length;
+          var out = document.getElementById("db-group-count");
+          if (out) out.textContent = n + " selected";
+        }
+        function showMode() {
+          var mode = (document.querySelector("input[name='mode']:checked") || {}).value;
+          document.querySelectorAll("[data-mode-only]").forEach(function (el) { el.hidden = el.dataset.modeOnly !== mode; });
+          document.querySelectorAll(".db-mode").forEach(function (card) { card.classList.toggle("is-on", card.querySelector("input").checked); });
+        }
+        document.querySelectorAll("[data-groups-all]").forEach(function (button) {
+          button.addEventListener("click", function () {
+            var on = button.dataset.groupsAll === "1";
+            document.querySelectorAll(".fa-group-list:not([hidden]) input[name='groups[]']").forEach(function (box) { box.checked = on; });
+            countGroups();
+          });
+        });
+        var search = document.getElementById("db-group-search");
+        if (search) search.addEventListener("input", function () {
+          var q = search.value.toLowerCase();
+          document.querySelectorAll(".fa-group-list label").forEach(function (label) { label.hidden = q && label.textContent.toLowerCase().indexOf(q) === -1; });
+        });
+        document.addEventListener("change", function (event) {
+          if (event.target.name === "groups[]") countGroups();
+          if (event.target.name === "mode") showMode();
+        });
+        if (select) { select.addEventListener("change", showGroups); showGroups(); }
+        showMode();
       });
     </script>
     <%= form_with url: fiq_automations_path, method: :post, local: true, data: { turbo: false } do %>
-      <div class="fa-form-grid">
-        <div class="fa-field">
-          <label for="team_id">Credentials</label>
-          <%= select_tag :team_id, options_for_select(@team_options, "147") %>
-          <p class="fa-hint">The password is read from the OG environment and never stored.</p>
-        </div>
-        <div class="fa-field" style="grid-column: 1 / -1;">
-          <label>Drug groups</label>
-          <% @group_lists.each do |team_id, result| %>
-            <div class="fa-group-list" data-team="<%= team_id %>" <%= 'hidden' unless team_id == "147" %>>
-              <% if result.groups.any? %>
-                <div class="fa-checks">
-                  <% result.groups.each do |group| %>
-                    <label><%= check_box_tag "groups[]", group, FiqAutomation::DEFAULT_GROUPS.include?(group), id: nil, disabled: team_id != "147" %> <%= group %></label>
-                  <% end %>
-                </div>
-                <p class="fa-hint"><%= result.groups.size %> generic name groups in FIQ for team <%= team_id %>.</p>
-              <% else %>
-                <p class="fa-hint">FIQ's groups could not be read<%= ": #{result.error}" if result.error %>. Type them below.</p>
-              <% end %>
-            </div>
-          <% end %>
-          <%= text_field_tag :other_groups, nil, placeholder: "Other groups, comma separated (optional)", style: "margin-top:.5rem;" %>
-        </div>
-        <div class="fa-field">
-          <label for="quarter">Quarter</label>
-          <%= text_field_tag :quarter, "Quarter 3 2026", placeholder: "Quarter 3 2026" %>
-          <p class="fa-hint">As named in FIQ's "Select period" panel.</p>
-        </div>
-        <div class="fa-field">
-          <label for="mode">What to run</label>
-          <%= select_tag :mode, options_for_select([ [ "Scenarios: export vs screen, version vs live (about 27 per group)", "scenarios" ], [ "Filter combinations: version totals vs live totals", "combinations" ] ], "scenarios") %>
-          <p class="fa-hint">Scenarios cover criteria, filters, bulk %, row edits and saved versions pairwise. They reset the FIQ user's live row edits and bulk % for the group.</p>
-        </div>
-        <div class="fa-field">
-          <label for="row_tolerance">Tolerance</label>
-          <div style="display:flex;gap:.5rem;align-items:center;">
-            rows $<%= number_field_tag :row_tolerance, "0.02", step: "0.01", min: 0, style: "width:6rem" %>
-            totals $<%= number_field_tag :total_tolerance, "1", step: "0.5", min: 0, style: "width:6rem" %>
-          </div>
-          <p class="fa-hint">Scenarios only. Totals are shown rounded to the dollar.</p>
-        </div>
-        <div class="fa-field">
-          <label for="max_combinations">Max combinations</label>
-          <%= number_field_tag :max_combinations, FiqAutomation::DEFAULT_MAX_COMBINATIONS, min: 1, max: FiqAutomation::MAX_COMBINATIONS_LIMIT %>
-          <p class="fa-hint">Per group, per conversion criterion.</p>
-        </div>
-        <div class="fa-field">
-          <label for="seed">Seed</label>
-          <%= number_field_tag :seed, 1, step: 1 %>
-          <p class="fa-hint">Same seed and same FIQ data give the same combinations.</p>
-        </div>
-        <div class="fa-field">
-          <label>Conversion criteria</label>
-          <%= hidden_field_tag "strategies[]", "" %>
-          <div class="fa-checks">
-            <% FiqAutomation::STRATEGY_LABELS.each do |key, label| %>
-              <label><%= check_box_tag "strategies[]", key, true, id: "strategy_#{key}" %> <%= label %></label>
-            <% end %>
+      <div class="db-step">
+        <div class="db-step-num">1</div>
+        <div class="db-step-body">
+          <h3>What to check</h3>
+          <div class="db-modes">
+            <label class="db-mode is-on">
+              <%= radio_button_tag :mode, "scenarios", true %>
+              <b>Scenarios</b>
+              <span>About 27 per drug group. Covers each conversion criterion, filter, bulk % and row edit pairwise, plus six known risky sequences. Checks each export against the screen and each saved version against the live screen.</span>
+            </label>
+            <label class="db-mode">
+              <%= radio_button_tag :mode, "combinations", false %>
+              <b>Filter combinations</b>
+              <span>Saves one version for each combination of criterion and filters, and compares the version totals with the live totals.</span>
+            </label>
           </div>
         </div>
       </div>
-      <p style="margin-top:1rem;">
-        <label><%= check_box_tag :dry_run, "1", false %> <b>Dry run</b>: sign in and list the combinations, but save nothing.</label>
-      </p>
-      <p style="margin-top:.5rem;">
-        <%= hidden_field_tag :cleanup_versions, "0", id: nil %>
-        <label><%= check_box_tag :cleanup_versions, "1", true %> Scenarios: delete each version after its checks</label>
-        &nbsp;
-        <label><%= check_box_tag :full_criteria, "1", false %> Scenarios: run every pairwise row on every criterion (63 instead of 21)</label>
-      </p>
-      <p class="ca-note" style="margin-top:.5rem;">Account type (Outpatient / Inpatient) is left unset.</p>
-      <%= button_tag type: "submit", class: "ca-btn" do %>
-        <i class="fas fa-play"></i> Start
-      <% end %>
+
+      <div class="db-step">
+        <div class="db-step-num">2</div>
+        <div class="db-step-body">
+          <h3>Where</h3>
+          <div class="fa-form-grid">
+            <div class="fa-field">
+              <label for="team_id">Credentials</label>
+              <%= select_tag :team_id, options_for_select(@team_options, "147") %>
+              <p class="fa-hint">The password is read from OG's environment and never stored.</p>
+            </div>
+            <div class="fa-field">
+              <label for="quarter">Quarter</label>
+              <%= text_field_tag :quarter, "Quarter 3 2026", placeholder: "Quarter 3 2026" %>
+              <p class="fa-hint">As named in FIQ's "Select period" panel.</p>
+            </div>
+            <div class="fa-field">
+              <label>Conversion criteria</label>
+              <%= hidden_field_tag "strategies[]", "" %>
+              <div class="fa-checks">
+                <% FiqAutomation::STRATEGY_LABELS.each do |key, label| %>
+                  <label><%= check_box_tag "strategies[]", key, true, id: "strategy_#{key}" %> <%= label %></label>
+                <% end %>
+              </div>
+            </div>
+          </div>
+
+          <div class="fa-field" style="margin-top:1rem;">
+            <div class="db-groups-head">
+              <label style="margin:0;">Drug groups <span class="db-count" id="db-group-count"></span></label>
+              <div class="db-groups-tools">
+                <input type="search" id="db-group-search" placeholder="Search groups" aria-label="Search drug groups">
+                <button type="button" class="ca-btn ca-btn-sm ca-btn-outline" data-groups-all="1">All</button>
+                <button type="button" class="ca-btn ca-btn-sm ca-btn-outline" data-groups-all="0">None</button>
+              </div>
+            </div>
+            <% @group_lists.each do |team_id, result| %>
+              <div class="fa-group-list" data-team="<%= team_id %>" <%= 'hidden' unless team_id == "147" %>>
+                <% if result.groups.any? %>
+                  <div class="db-group-grid">
+                    <% result.groups.each do |group| %>
+                      <label class="db-group"><%= check_box_tag "groups[]", group, FiqAutomation::DEFAULT_GROUPS.include?(group), id: nil, disabled: team_id != "147" %> <span><%= group %></span></label>
+                    <% end %>
+                  </div>
+                  <p class="fa-hint"><%= result.groups.size %> generic name groups in FIQ for team <%= team_id %>. Each group runs separately.</p>
+                <% else %>
+                  <div class="ca-alert warn">FIQ's groups could not be read<%= ": #{result.error}" if result.error %>. Type them below.</div>
+                <% end %>
+              </div>
+            <% end %>
+            <%= text_field_tag :other_groups, nil, placeholder: "Other groups, comma separated (optional)", style: "margin-top:.5rem;" %>
+          </div>
+        </div>
+      </div>
+
+      <div class="db-step">
+        <div class="db-step-num">3</div>
+        <div class="db-step-body">
+          <h3>Options</h3>
+          <div data-mode-only="scenarios">
+            <div class="fa-form-grid">
+              <div class="fa-field">
+                <label for="row_tolerance">Allowed difference</label>
+                <div style="display:flex;gap:.5rem;align-items:center;">
+                  row $<%= number_field_tag :row_tolerance, "0.02", step: "0.01", min: 0, style: "width:6rem" %>
+                  total $<%= number_field_tag :total_tolerance, "1", step: "0.5", min: 0, style: "width:6rem" %>
+                </div>
+                <p class="fa-hint">Totals are shown rounded to the dollar.</p>
+              </div>
+            </div>
+            <div class="fa-checks" style="margin-top:.6rem;">
+              <%= hidden_field_tag :cleanup_versions, "0", id: nil %>
+              <label><%= check_box_tag :cleanup_versions, "1", true %> Delete each saved version after its checks</label>
+              <label><%= check_box_tag :full_criteria, "1", false %> Run every pairwise scenario on every criterion (63 instead of 21)</label>
+            </div>
+            <p class="fa-hint">Before each scenario the FIQ user's live row edits and bulk % for the group are reset.</p>
+          </div>
+          <div data-mode-only="combinations" hidden>
+            <div class="fa-form-grid">
+              <div class="fa-field">
+                <label for="max_combinations">Max combinations</label>
+                <%= number_field_tag :max_combinations, FiqAutomation::DEFAULT_MAX_COMBINATIONS, min: 1, max: FiqAutomation::MAX_COMBINATIONS_LIMIT %>
+                <p class="fa-hint">Per group, per conversion criterion.</p>
+              </div>
+              <div class="fa-field">
+                <label for="seed">Seed</label>
+                <%= number_field_tag :seed, 1, step: 1 %>
+                <p class="fa-hint">Same seed and same FIQ data give the same combinations.</p>
+              </div>
+            </div>
+            <p class="fa-hint">Versions this mode saves are kept in FIQ.</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="db-start">
+        <label><%= check_box_tag :dry_run, "1", false %> <b>Dry run</b>: sign in and list what would run, but save nothing</label>
+        <%= button_tag type: "submit", class: "ca-btn", disabled: @in_progress.present? do %>
+          <i class="fas fa-play"></i> Start
+        <% end %>
+      </div>
     <% end %>
   </div>
 
@@ -153,38 +241,50 @@
     <% if @runs.empty? %>
       <p class="ca-note">No runs yet.</p>
     <% else %>
-      <table class="ca-table">
+      <div class="fa-scroll">
+      <table class="ca-table db-runs">
         <thead>
-          <tr>
-            <th>When</th>
-            <th>Run</th>
-            <th>Groups</th>
-            <th>Quarter</th>
-            <th>Status</th>
-            <th>Saved</th>
-            <th>Other results</th>
-            <th></th>
-          </tr>
+          <tr><th>Run</th><th>What</th><th>Groups</th><th>Quarter</th><th>Status</th><th style="min-width:220px;">Result</th><th>AI review</th><th></th></tr>
         </thead>
         <tbody>
           <% @runs.each do |run| %>
             <% counts = run.status_counts %>
+            <% total = counts.values.sum %>
+            <% good = run.scenarios? ? counts["passed"].to_i : counts["saved"].to_i %>
+            <% bad = counts.slice(*FiqAutomationCombination::FAILED_SCENARIO_STATUSES, "duplicate_name").values.sum %>
+            <% err = counts["error"].to_i %>
+            <% waiting = counts["pending"].to_i %>
+            <% rest = total - good - bad - err - waiting %>
             <tr>
-              <td><%= run.created_at.strftime("%b %-d, %Y %H:%M") %></td>
-              <td>#<%= run.id %><%= " (dry run)" if run.dry_run %></td>
-              <td><%= Array(run.groups).join(", ") %></td>
+              <td><b>#<%= run.id %></b><div class="fa-hint"><%= run.created_at.strftime("%b %-d, %H:%M") %></div></td>
+              <td><%= run.scenarios? ? "Scenarios" : "Filter combinations" %><%= tag.span(" dry run", class: "fa-hint") if run.dry_run %><div class="fa-hint">team <%= run.team_id %></div></td>
+              <% groups = Array(run.groups) %>
+              <td title="<%= groups.join(', ') %>"><%= groups.size > 3 ? "#{groups.first(2).join(', ')} and #{groups.size - 2} more" : groups.join(", ") %></td>
               <td><%= run.quarter %></td>
               <td><span class="ca-chip ca-chip-<%= run.status %>"><%= run.status %></span></td>
-              <td><%= counts["saved"].to_i %> of <%= run.total_combinations %></td>
               <td>
-                <%= (counts.except("saved", "pending").map { |status, count| "#{count} #{FiqAutomationCombination::STATUS_LABELS.fetch(status, status).downcase}" } +
-                     (counts["pending"].to_i.positive? ? [ "#{counts['pending']} pending" ] : [])).join(" · ").presence || "—" %>
+                <% if total.positive? %>
+                  <div class="db-bar" title="<%= good %> <%= run.scenarios? ? 'passed' : 'saved' %>, <%= bad %> failed a check, <%= err %> errors, <%= rest %> skipped, <%= waiting %> pending">
+                    <% [ [ good, "ok" ], [ bad, "bad" ], [ err, "err" ], [ rest, "rest" ], [ waiting, "wait" ] ].each do |n, kind| %>
+                      <% if n.positive? %><span class="db-bar-<%= kind %>" style="flex:<%= n %>"></span><% end %>
+                    <% end %>
+                  </div>
+                  <div class="db-bar-text">
+                    <span class="db-t-ok"><%= good %> <%= run.scenarios? ? "passed" : "saved" %></span>
+                    <% if bad.positive? %> · <span class="db-t-bad"><%= bad %> failed</span><% end %>
+                    <% if err.positive? %> · <span class="db-t-bad"><%= err %> errors</span><% end %>
+                    <% if rest.positive? %> · <%= rest %> skipped<% end %>
+                    <% if waiting.positive? %> · <%= waiting %> pending<% end %>
+                  </div>
+                <% else %>—<% end %>
               </td>
-              <td><%= link_to "Open", fiq_automation_path(run), class: "ca-link" %></td>
+              <td><%= run.scenarios? ? (run.ai_review.to_h["status"] || "—") : "" %></td>
+              <td><%= link_to "Open", fiq_automation_path(run), class: "ca-btn ca-btn-sm ca-btn-outline" %></td>
             </tr>
           <% end %>
         </tbody>
       </table>
+      </div>
     <% end %>
   </div>
 </div>

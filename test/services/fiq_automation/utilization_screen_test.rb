@@ -177,6 +177,25 @@ class FiqAutomation::UtilizationScreenTest < ActiveSupport::TestCase
     assert_equal [ "100" ], @screen.capture_rows["rows"].map { |row| row["percent"] }.uniq
   end
 
+  test "a row edit looks past the first page when no row there has a preferred product" do
+    @app.no_product_ids = [ 1, 2, 3 ]
+    open_with_strategy("highest_margin")
+    # The stand-in has no row-edit endpoint; this test is about finding the row.
+    @screen.define_singleton_method(:wait_edit_settled) { |_id| nil }
+
+    edit = @screen.edit_row(percent: 40)
+
+    assert_equal "4", edit["id"]
+    assert_includes @screen.current_url, "page=2"
+  end
+
+  test "a row edit with nothing to edit on any page is a skip, not an error" do
+    @app.no_product_ids = [ 1, 2, 3, 4 ]
+    open_with_strategy("highest_margin")
+
+    assert_raises(FiqAutomation::NothingToEdit) { @screen.edit_row(percent: 40) }
+  end
+
   test "delete_version posts the history id" do
     open_with_strategy("highest_margin")
 

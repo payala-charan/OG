@@ -51,7 +51,7 @@
       <span class="sd-count sd-fail"><b><%= failed %></b> failed a check</span>
       <span class="sd-count sd-err"><b><%= errored %></b> stopped with an error</span>
       <span class="sd-count"><b><%= @status_counts["pending"].to_i %></b> pending</span>
-      <span class="sd-count"><b><%= @status_counts["skipped_empty"].to_i %></b> skipped (no rows)</span>
+      <span class="sd-count"><b><%= @status_counts["skipped_empty"].to_i + @status_counts["not_applicable"].to_i %></b> skipped (no rows, or nothing to edit)</span>
     </div>
   </div>
 
@@ -225,7 +225,7 @@
                   <details class="sd-details">
                     <summary>Details and steps</summary>
                     <% explainer.failure_sentences(c).each do |sentence| %><p class="fa-diff"><%= sentence %></p><% end %>
-                    <% if c.error_message.present? %><p class="fa-diff"><%= c.error_message %></p><% end %>
+                    <% if c.error_message.present? %><p class="<%= c.status == "not_applicable" ? "fa-hint" : "fa-diff" %>"><%= c.error_message %></p><% end %>
                     <ol class="sd-steps"><% explainer.steps(c).each do |step| %><li><%= step %></li><% end %></ol>
                     <% if Array(c.diffs).any? %>
                       <table class="fa-table sd-diff">

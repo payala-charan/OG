@@ -23,6 +23,7 @@ class FiqAutomation::ScenarioRunnerTest < ActiveSupport::TestCase
   #   :version_units a saved version shows one more unit on every row
   #   :ignore_edits  row edits are accepted but never stored
   #   :fail_capture  reading the saved version raises
+  #   :nothing_to_edit no row has a preferred product to edit
   class FakeFiq
     LINES = [
       { id: "1", hospital: "North Hospital", department: "Oncology", plan: "Aetna", brand: "Alpha", units: 10, cost: 5 },
@@ -82,6 +83,8 @@ class FiqAutomation::ScenarioRunnerTest < ActiveSupport::TestCase
     def reset_row_edits = @edits = {}
 
     def edit_row(percent: nil, product: :none, row_id: nil)
+      raise FiqAutomation::NothingToEdit, "No row has a preferred product to edit, on any page." if @faults.include?(:nothing_to_edit)
+
       target = row_id || visible.first[:id]
       chosen = product == :other ? "Other" : nil
       @edits_made += 1
@@ -262,6 +265,19 @@ class FiqAutomation::ScenarioRunnerTest < ActiveSupport::TestCase
         assert_equal "passed", combination.status, "#{combination.scenario_name}: #{combination.diffs.first(2).inspect}"
       end
     end
+  end
+
+  test "a group with no row to edit skips the edit scenarios instead of stopping the run" do
+    run = create_run
+    call(run, FakeFiq.new(faults: [ :nothing_to_edit ]))
+
+    run.reload
+    statuses = run.combinations.pluck(:status).tally
+    assert_predicate run, :completed?
+    assert statuses["not_applicable"].to_i >= 5, statuses.inspect
+    assert_equal 0, statuses["error"].to_i
+    assert_equal 0, statuses["pending"].to_i
+    assert_match "Skipped: No row has a preferred product", run.combinations.find_by(status: "not_applicable").error_message
   end
 
   test "a scenario that stops after saving is an error, keeps the version name and still deletes the version" do

@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 class FiqAutomationCombination < ApplicationRecord
-  STATUSES = %w[pending saved passed skipped_empty filter_mismatch totals_mismatch export_mismatch version_mismatch
+  STATUSES = %w[pending saved passed skipped_empty not_applicable filter_mismatch totals_mismatch export_mismatch version_mismatch
                 expectation_failed duplicate_name error].freeze
 
   # What each status means to a person reading the results page.
@@ -9,6 +9,7 @@ class FiqAutomationCombination < ApplicationRecord
     "pending" => "Pending",
     "saved" => "Saved",
     "skipped_empty" => "Skipped (no rows)",
+    "not_applicable" => "Skipped (nothing to edit)",
     "filter_mismatch" => "Filter mismatch",
     "totals_mismatch" => "Totals mismatch",
     "passed" => "Passed",
