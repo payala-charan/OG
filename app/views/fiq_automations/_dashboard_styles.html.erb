@@ -1,29 +1,39 @@
+<%# Start page styles, on the .fa-page tokens (_styles). %>
 <style>
   .db-hero { display: flex; gap: 1.5rem; justify-content: space-between; align-items: center; flex-wrap: wrap; }
   .db-hero > div:first-child { flex: 1 1 420px; }
   .db-kpis { display: flex; gap: .7rem; flex-wrap: wrap; }
-  .db-kpi { min-width: 7.5rem; border-radius: 12px; padding: .7rem .9rem; background: var(--og-surface-2, #f8f9fc); text-decoration: none; color: inherit; border: 2px solid transparent; }
-  .db-kpi b { display: block; font-size: 1.4rem; } .db-kpi span { font-size: .8rem; color: var(--og-muted, #6b7280); }
-  .db-kpi-pass { border-color: #34a853; } .db-kpi-fail { border-color: #d93025; }
-  .db-step { display: flex; gap: 1rem; padding: 1rem 0; border-top: 1px solid var(--og-line, #eef1f6); }
-  .db-step:first-of-type { border-top: 0; }
-  .db-step-num { flex: 0 0 2rem; height: 2rem; border-radius: 50%; background: #4361ee; color: #fff; font-weight: 800; display: flex; align-items: center; justify-content: center; }
+  .fa-page .db-kpi { min-width: 7.5rem; border-radius: 12px; padding: .7rem .9rem; background: var(--fa-surface-2); color: var(--fa-text); text-decoration: none; border: 2px solid var(--fa-line); }
+  .fa-page .db-kpi b { display: block; font-size: 1.45rem; color: var(--fa-text); }
+  .fa-page .db-kpi span { font-size: .8rem; color: var(--fa-muted); }
+  .fa-page .db-kpi-pass { border-color: var(--fa-pass); background: var(--fa-pass-soft); }
+  .fa-page .db-kpi-fail { border-color: var(--fa-fail); background: var(--fa-fail-soft); }
+  .fa-page .db-step { display: flex; gap: 1rem; padding: 1.1rem 0; border-top: 1px solid var(--fa-line); }
+  .fa-page .db-step:first-of-type { border-top: 0; }
+  .fa-page .db-step-num { flex: 0 0 2rem; height: 2rem; border-radius: 50%; background: var(--fa-accent); color: var(--fa-accent-text); font-weight: 800; display: flex; align-items: center; justify-content: center; }
   .db-step-body { flex: 1; min-width: 0; } .db-step-body h3 { margin: .2rem 0 .7rem; }
   .db-modes { display: grid; grid-template-columns: 1fr 1fr; gap: .8rem; }
-  .db-mode { display: block; border: 2px solid var(--og-line-strong, #d1d5db); border-radius: 12px; padding: .8rem 1rem; cursor: pointer; }
-  .db-mode.is-on { border-color: #4361ee; background: #eef2ff; }
-  .db-mode input { margin-right: .35rem; } .db-mode span { display: block; color: var(--og-muted, #6b7280); font-size: .85rem; margin-top: .3rem; }
+  .fa-page .db-mode { display: block; border: 2px solid var(--fa-line-strong); border-radius: 12px; padding: .85rem 1rem; cursor: pointer; background: var(--fa-surface-2); color: var(--fa-text); }
+  .fa-page .db-mode.is-on { border-color: var(--fa-accent); background: var(--fa-accent-soft); }
+  .fa-page .db-mode b { color: var(--fa-text); font-size: 1rem; }
+  .db-mode input { margin-right: .4rem; vertical-align: -2px; }
+  .fa-page .db-mode span { display: block; color: var(--fa-text-2); font-size: .86rem; margin-top: .35rem; font-weight: 400; }
   .db-groups-head { display: flex; justify-content: space-between; align-items: center; gap: .6rem; flex-wrap: wrap; margin-bottom: .5rem; }
   .db-groups-tools { display: flex; gap: .4rem; align-items: center; }
-  .db-groups-tools input { padding: .4rem .6rem; border: 1px solid var(--og-line-strong, #d1d5db); border-radius: 8px; }
-  .db-count { font-weight: 500; color: var(--og-muted, #6b7280); font-size: .85rem; margin-left: .3rem; }
-  .db-group-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: .4rem; }
-  .db-group { display: flex; align-items: center; gap: .4rem; padding: .45rem .6rem; border: 1px solid var(--og-line, #e5e7eb); border-radius: 8px; font-weight: 500 !important; cursor: pointer; }
-  .db-group:has(input:checked) { border-color: #4361ee; background: #eef2ff; }
-  .db-start { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; border-top: 1px solid var(--og-line, #eef1f6); padding-top: 1rem; }
+  .db-groups-tools input { padding: .45rem .65rem; border-radius: 8px; }
+  .fa-page .db-count { font-weight: 600; color: var(--fa-muted); font-size: .85rem; margin-left: .3rem; }
+  .db-group-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: .45rem; }
+  .fa-page .db-group { display: flex; align-items: center; gap: .5rem; padding: .5rem .65rem; border: 1px solid var(--fa-line-strong); border-radius: 8px; font-weight: 500; cursor: pointer; background: var(--fa-surface-2); color: var(--fa-text); margin: 0; }
+  .fa-page .db-group span { color: var(--fa-text); }
+  .fa-page .db-group:has(input:checked) { border-color: var(--fa-accent); background: var(--fa-accent-soft); }
+  .fa-page .db-group:has(input:checked) span { color: var(--fa-accent-soft-text); font-weight: 700; }
+  .fa-page .db-start { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; border-top: 1px solid var(--fa-line); padding-top: 1rem; }
   .db-start .ca-btn { margin-top: 0; } .db-start .ca-btn:disabled { opacity: .45; cursor: not-allowed; }
-  .db-bar { display: flex; height: .6rem; border-radius: 999px; overflow: hidden; background: #e5e7eb; }
-  .db-bar-ok { background: #34a853; } .db-bar-bad { background: #f29900; } .db-bar-err { background: #d93025; } .db-bar-rest { background: #9ca3af; } .db-bar-wait { background: #e5e7eb; }
-  .db-bar-text { font-size: .8rem; margin-top: .25rem; } .db-t-ok { color: #137333; font-weight: 700; } .db-t-bad { color: #b3261e; font-weight: 700; }
+  .fa-page .db-bar { display: flex; height: .6rem; border-radius: 999px; overflow: hidden; background: var(--fa-surface-3); }
+  .fa-page .db-bar-ok { background: var(--fa-pass); } .fa-page .db-bar-bad { background: var(--fa-warn); } .fa-page .db-bar-err { background: var(--fa-fail); }
+  .fa-page .db-bar-rest { background: var(--fa-neutral); } .fa-page .db-bar-wait { background: var(--fa-surface-3); }
+  .fa-page .db-bar-text { font-size: .8rem; margin-top: .3rem; color: var(--fa-text-2); }
+  .fa-page .db-t-ok { color: var(--fa-pass-text); font-weight: 700; } .fa-page .db-t-bad { color: var(--fa-fail-text); font-weight: 700; }
+  html:not([data-theme="og"]) .fa-page .db-t-ok { color: var(--fa-pass); } html:not([data-theme="og"]) .fa-page .db-t-bad { color: var(--fa-fail); }
   @media (max-width: 800px) { .db-modes { grid-template-columns: 1fr; } }
 </style>

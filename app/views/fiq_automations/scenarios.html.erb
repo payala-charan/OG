@@ -11,7 +11,7 @@
 <% bucket = ->(c) { if c.status == "passed" then "passed" elsif c.status == "error" then "error" elsif c.pending? then "pending" elsif skipped_statuses.include?(c.status) then "skipped" else "failed" end } %>
 <% totals = all.group_by(&bucket).transform_values(&:size) %>
 <% money_tol = ->(v) { v.to_d == v.to_d.round ? "$#{v.to_i}" : "$#{format('%.2f', v)}" } %>
-<div class="ca-wrap fa-wide">
+<div class="ca-wrap fa-wide fa-page">
   <%= render "fiq_automations/styles" %>
   <%= render "fiq_automations/scenario_styles" %>
 
@@ -83,7 +83,6 @@
     <div class="sd-verdict-sub">
       <% if finished.any? && (failed + errored).positive? %>See <a href="#problems">What failed</a> for the values that differ and the steps to reproduce each problem.<% end %>
       <% if totals["pending"].to_i.positive? && !@run.in_progress? %> <%= totals["pending"] %> scenarios have not run yet<%= "; press Resume pending to run them" if @run.resumable? %>.<% end %>
-    </div>
     </div>
   </div>
 
@@ -195,7 +194,7 @@
       <div class="ca-card sd-finding sd-sev-<%= finding.severity %>" id="finding-<%= finding.key %>">
         <div class="sd-head">
           <h3 style="margin:0;">Problem <%= index + 1 %>: <%= finding.title %></h3>
-          <span class="sd-sev"><%= { "high" => "Money differs", "medium" => "A shown value differs", "low" => "Count or layout" }.fetch(finding.severity, finding.severity) %></span>
+          <span class="sd-sev"><%= finding.check == "error" ? "Stopped with an error" : { "high" => "Money differs", "medium" => "A shown value differs", "low" => "Count or layout" }.fetch(finding.severity, finding.severity) %></span>
         </div>
 
         <div class="sd-chips"><b>Failed in <%= pluralize(finding.scenario_count, "scenario") %>:</b>
