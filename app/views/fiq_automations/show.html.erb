@@ -102,7 +102,7 @@
               <td><%= combination.seq %></td>
               <td><%= combination.group %></td>
               <td><%= FiqAutomation::STRATEGY_LABELS.fetch(combination.strategy, combination.strategy) %></td>
-              <td><%= combination.tier.humanize %></td>
+              <td><%= combination.scenario_name.presence || combination.tier.humanize %></td>
               <td class="fa-filters">
                 <% if combination.filter_count.zero? %>
                   none
@@ -144,6 +144,21 @@
               </td>
               <td>
                 <%= combination.error_message.presence || combination.flash_message.presence %>
+                <% if combination.checks.present? %>
+                  <details>
+                    <summary class="<%= 'fa-diff' if combination.failed_checks.any? %>">checks</summary>
+                    <ul style="margin:.25rem 0;padding-left:1rem;">
+                      <% combination.checks.each do |name, result| %>
+                        <% next unless result.is_a?(Hash) %>
+                        <li class="<%= 'fa-diff' unless result['passed'] %>"><%= name %>: <%= result["passed"] ? "pass" : "fail" %>, <%= result["compared"] %> compared, <%= result["diffs"] %> diffs, <%= result["warnings"] %> warnings</li>
+                      <% end %>
+                    </ul>
+                    <% Array(combination.diffs).first(10).each do |diff| %>
+                      <div class="fa-filters"><%= diff["warning"] ? "warning" : "diff" %> [<%= diff["check"] %>] row <%= diff["row"] || "-" %> <%= diff["field"] %>: expected <%= diff["expected"] %>, got <%= diff["actual"] %></div>
+                    <% end %>
+                    <% if combination.artifacts_path.present? %><div class="fa-hint">Files: <%= combination.artifacts_path %></div><% end %>
+                  </details>
+                <% end %>
                 <% if combination.screenshot_path.present? %>
                   <%= link_to "screenshot", screenshot_fiq_automation_path(@run, combination_id: combination.id), target: "_blank", rel: "noopener", class: "ca-link" %>
                 <% end %>

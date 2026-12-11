@@ -1,7 +1,8 @@
 # frozen_string_literal: true
 
 class FiqAutomationCombination < ApplicationRecord
-  STATUSES = %w[pending saved skipped_empty filter_mismatch totals_mismatch duplicate_name error].freeze
+  STATUSES = %w[pending saved passed skipped_empty filter_mismatch totals_mismatch export_mismatch version_mismatch
+                expectation_failed duplicate_name error].freeze
 
   # What each status means to a person reading the results page.
   STATUS_LABELS = {
@@ -10,12 +11,19 @@ class FiqAutomationCombination < ApplicationRecord
     "skipped_empty" => "Skipped (no rows)",
     "filter_mismatch" => "Filter mismatch",
     "totals_mismatch" => "Totals mismatch",
+    "passed" => "Passed",
+    "export_mismatch" => "Export mismatch",
+    "version_mismatch" => "Version mismatch",
+    "expectation_failed" => "Expectation failed",
     "duplicate_name" => "Duplicate name",
     "error" => "Error"
   }.freeze
 
   # A version exists in FIQ for these, so the team may need to clean it up.
-  CREATED_STATUSES = %w[saved totals_mismatch].freeze
+  CREATED_STATUSES = %w[saved passed totals_mismatch export_mismatch version_mismatch expectation_failed].freeze
+
+  # Scenario results that are a finding about FIQ, not about the run.
+  FAILED_SCENARIO_STATUSES = %w[export_mismatch version_mismatch expectation_failed filter_mismatch totals_mismatch].freeze
 
   # Totals compared between the live screen and the saved version.
   COMPARED_TOTALS = %w[total_units blended_conversion_cost_diff blended_conversion_margin_diff total_purchase_cost total_margin].freeze
@@ -39,6 +47,14 @@ class FiqAutomationCombination < ApplicationRecord
 
   def pending?
     status == "pending"
+  end
+
+  def scenario_name
+    (scenario || {})["name"]
+  end
+
+  def failed_checks
+    (checks || {}).select { |_name, result| result.is_a?(Hash) && result["passed"] == false }.keys
   end
 
   def filter_values(key)

@@ -9,6 +9,6 @@ class FiqAutomationJob
     run = FiqAutomationRun.find_by(id: run_id)
     return if run.nil? || run.finished?
 
-    FiqAutomation::Runner.new(run).call
+    FiqAutomation.runner_for(run).new(run).call
   end
 end

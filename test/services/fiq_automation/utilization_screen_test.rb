@@ -127,6 +127,63 @@ class FiqAutomation::UtilizationScreenTest < ActiveSupport::TestCase
     assert_match "no longer lists hospitals", error.message
   end
 
+  test "capture_rows reads every page, not only the one on screen" do
+    open_with_strategy("highest_margin")
+
+    captured = @screen.capture_rows
+    assert_equal 2, captured["pages"]
+    assert_equal 4, captured["records_total"]
+    assert_empty captured["page_errors"]
+    assert_equal %w[1 2 3 4], captured["rows"].map { |row| row["id"] }
+    assert_equal [ "Aetna", "Alpha", "Biosim", "10.0", "100", "$10.00", "-$25.00" ],
+                 captured["rows"].first.values_at("payer", "brand", "product", "units", "percent", "cost_diff", "margin_diff")
+    assert_equal "$236", captured.dig("totals", "total_purchase_cost")
+  end
+
+  test "the export downloaded through the page's form matches the screen it came from" do
+    open_with_strategy("low_cost")
+    @screen.apply_filters(filters(payors: [ "Aetna" ]), tier: "one_value")
+
+    screen = @screen.capture_rows
+    grouped = FiqAutomation::ExportReader.read(@screen.download_export("grouped"))
+    individual = FiqAutomation::ExportReader.read(@screen.download_export("individual"))
+    check = FiqAutomation::ScenarioChecks.new.export_vs_screen("live_export", screen: screen, grouped: grouped, individual: individual)
+
+    assert_equal 2, grouped.rows.size, "the export carries the screen's filter"
+    assert check.passed, check.diffs.inspect
+    assert_equal 2, check.compared
+  end
+
+  test "an export that differs from the screen beyond the tolerance is reported row by row" do
+    @app.export_cost_offset = 0.05
+    open_with_strategy("highest_margin")
+
+    screen = @screen.capture_rows
+    grouped = FiqAutomation::ExportReader.read(@screen.download_export("grouped"))
+    check = FiqAutomation::ScenarioChecks.new.export_vs_screen("live_export", screen: screen, grouped: grouped)
+
+    refute check.passed
+    assert_equal %w[cost_diff], check.diffs.map { |diff| diff["field"] }.uniq
+    assert_equal 4, check.diffs.size
+  end
+
+  test "a bulk percentage goes through the Conversion % form and every row shows it" do
+    open_with_strategy("highest_margin")
+
+    @screen.apply_bulk_percentage(75)
+    assert_equal [ "75" ], @screen.capture_rows["rows"].map { |row| row["percent"] }.uniq
+
+    @screen.apply_bulk_percentage(100)
+    assert_equal [ "100" ], @screen.capture_rows["rows"].map { |row| row["percent"] }.uniq
+  end
+
+  test "delete_version posts the history id" do
+    open_with_strategy("highest_margin")
+
+    @screen.delete_version("101")
+    assert_equal [ "101" ], @app.deleted_versions
+  end
+
   private
 
   def open_with_strategy(strategy)

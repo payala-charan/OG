@@ -13,6 +13,8 @@ class FiqAutomationRun < ApplicationRecord
   validates :quarter, presence: true
   validates :seed, numericality: { only_integer: true }
   validates :max_combinations, numericality: { only_integer: true, greater_than: 0, less_than_or_equal_to: FiqAutomation::MAX_COMBINATIONS_LIMIT }
+  validates :mode, inclusion: { in: FiqAutomation::MODES }
+  validates :row_tolerance, :total_tolerance, numericality: { greater_than_or_equal_to: 0 }
   validate :groups_are_present
   validate :strategies_are_known
   validate :base_url_is_local
@@ -33,6 +35,10 @@ class FiqAutomationRun < ApplicationRecord
     (failed? || stopped?) && !dry_run && combinations.pending.exists?
   end
 
+  def scenarios?
+    mode == "scenarios"
+  end
+
   def refresh_status_counts!
     counts = combinations.group(:status).count
     update_columns(status_counts: counts, updated_at: Time.current)
@@ -51,6 +57,7 @@ class FiqAutomationRun < ApplicationRecord
       stop_requested: stop_requested,
       progress_message: progress_message,
       error_message: error_message,
+      mode: mode,
       status_counts: status_counts,
       total: total_combinations,
       started_at: started_at,

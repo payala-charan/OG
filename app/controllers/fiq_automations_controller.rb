@@ -140,6 +140,20 @@ class FiqAutomationsController < ApplicationController
       seed: params[:seed].to_s.strip.presence || 1,
       max_combinations: params[:max_combinations].to_s.strip.presence || FiqAutomation::DEFAULT_MAX_COMBINATIONS,
       progress_message: "Queued"
+    }.merge(scenario_attributes)
+  end
+
+  def scenario_attributes
+    mode = params[:mode].to_s.presence_in(FiqAutomation::MODES) || "combinations"
+    return { mode: mode } unless mode == "scenarios"
+
+    boolean = ActiveModel::Type::Boolean.new
+    {
+      mode: mode,
+      full_criteria: boolean.cast(params[:full_criteria]) || false,
+      cleanup_versions: boolean.cast(params.fetch(:cleanup_versions, "1")) || false,
+      row_tolerance: params[:row_tolerance].to_s.strip.presence || "0.02",
+      total_tolerance: params[:total_tolerance].to_s.strip.presence || "1"
     }
   end
 
@@ -154,7 +168,13 @@ class FiqAutomationsController < ApplicationController
   end
 
   def start_notice(run)
-    what = run.dry_run ? "Dry run started: the combinations are listed and nothing is saved." : "Saving versions in FIQ on #{run.base_url}."
+    what = if run.dry_run
+             "Dry run started: the #{run.scenarios? ? 'scenarios' : 'combinations'} are listed and nothing is saved."
+           elsif run.scenarios?
+             "Running scenarios in FIQ on #{run.base_url}: export against screen and version against live."
+           else
+             "Saving versions in FIQ on #{run.base_url}."
+           end
     where = run.visible ? " Chrome opens on this computer." : ""
     waiting = FiqAutomation.worker_running? ? "" : " No Sidekiq worker is running yet; start `bundle exec sidekiq` to begin."
     "#{what}#{where}#{waiting}"

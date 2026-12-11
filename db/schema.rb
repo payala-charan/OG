@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.0].define(version: 2026_12_07_100000) do
+ActiveRecord::Schema[8.0].define(version: 2026_12_11_100000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_trgm"
@@ -317,6 +317,10 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_07_100000) do
     t.datetime "finished_at"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.jsonb "scenario", default: {}, null: false
+    t.jsonb "checks", default: {}, null: false
+    t.jsonb "diffs", default: [], null: false
+    t.string "artifacts_path"
     t.index ["run_id", "seq"], name: "index_fiq_automation_combinations_on_run_id_and_seq", unique: true
     t.index ["run_id", "status"], name: "index_fiq_automation_combinations_on_run_id_and_status"
     t.index ["run_id", "strategy"], name: "index_fiq_automation_combinations_on_run_id_and_strategy"
@@ -345,6 +349,11 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_07_100000) do
     t.datetime "finished_at"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.string "mode", default: "combinations", null: false
+    t.boolean "cleanup_versions", default: false, null: false
+    t.boolean "full_criteria", default: false, null: false
+    t.decimal "row_tolerance", precision: 10, scale: 4, default: "0.02", null: false
+    t.decimal "total_tolerance", precision: 10, scale: 4, default: "1.0", null: false
     t.index "(1)", name: "index_fiq_automation_runs_single_in_progress", unique: true, where: "(status = ANY (ARRAY[0, 1]))"
     t.index ["user_id", "created_at"], name: "index_fiq_automation_runs_on_user_id_and_created_at"
     t.index ["user_id"], name: "index_fiq_automation_runs_on_user_id"

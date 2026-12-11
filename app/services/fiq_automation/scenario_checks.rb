@@ -1,0 +1,261 @@
+# frozen_string_literal: true
+
+module FiqAutomation
+  # The comparisons of a scenario. Each method returns a Check: passed or not,
+  # how many rows it compared, its differences and its warnings. Nothing here
+  # touches a browser, so every rule is tested with plain data.
+  #
+  # A screen capture is what UtilizationScreen#capture_rows returns: every row of
+  # every page, and the totals shown under the table and in the summary cards,
+  # as the screen printed them. An export is an ExportReader::Export.
+  #
+  # Tolerances: row money within row_tolerance (default $0.02), units within
+  # 0.01, percentages as whole numbers (the screen shows whole percentages), and
+  # totals within total_tolerance (default $1, because the screen rounds totals
+  # to the dollar). A value missing on the screen but $0.00 in the export is a
+  # warning, not a pass and not a failure: missing and zero must stay distinct.
+  class ScenarioChecks
+    MAX_DIFFS = 50
+    UNITS_TOLERANCE = BigDecimal("0.011")
+
+    # What the screen prints for "no value": the dash, and the product list's
+    # placeholder when no conversion product is chosen.
+    BLANK_TEXT = [ "", "—", "Select Products", "no_product" ].freeze
+
+    # screen field => [export header, kind]
+    ROW_FIELDS = {
+      "payer" => [ "PRIMARY PAYOR NAME", :text ],
+      "brand" => [ "BRAND NAME", :text ],
+      "product" => [ "CONVERSION PRODUCT", :text ],
+      "units" => [ "TOTAL UNITS", :units ],
+      "percent" => [ "CONVERSION PERCENTAGE", :percent ],
+      "cost_diff" => [ "BLENDED CONVERSION COST DIFFERENCE", :money ],
+      "margin_diff" => [ "BLENDED CONVERSION MARGIN DIFFERENCE", :money ]
+    }.freeze
+
+    # screen total => export TOTAL row header
+    TOTAL_FIELDS = {
+      "total_units" => "TOTAL UNITS",
+      "total_purchase_cost" => "TOTAL PRODUCT COST",
+      "total_margin" => "TOTAL MARGIN",
+      "blended_conversion_cost_diff" => "BLENDED CONVERSION COST DIFFERENCE",
+      "blended_conversion_margin_diff" => "BLENDED CONVERSION MARGIN DIFFERENCE"
+    }.freeze
+
+    # Export columns whose rows add up to the TOTAL row.
+    SUMMED_COLUMNS = [ "TOTAL UNITS", "BLENDED CONVERSION COST DIFFERENCE", "BLENDED CONVERSION MARGIN DIFFERENCE" ].freeze
+
+    Check = Struct.new(:name, :passed, :compared, :diffs, :warnings, keyword_init: true) do
+      def summary
+        { "passed" => passed, "compared" => compared, "diffs" => diffs.size, "warnings" => warnings.size }
+      end
+    end
+
+    def initialize(row_tolerance: BigDecimal("0.02"), total_tolerance: BigDecimal("1"))
+      @row_tolerance = BigDecimal(row_tolerance.to_s)
+      @total_tolerance = BigDecimal(total_tolerance.to_s)
+    end
+
+    # The screen against its Roll up export (what the screen shows) and its
+    # Each line export (same totals, at least as many rows).
+    def export_vs_screen(name, screen:, grouped:, individual: nil)
+      diffs = []
+      warnings = []
+      rows = Array(screen["rows"])
+
+      Array(screen["page_errors"]).each { |error| diffs << diff(name, nil, "pages", "every page readable", error) }
+      if screen["records_total"] && screen["records_total"].to_i != rows.size
+        diffs << diff(name, nil, "row count", "#{screen['records_total']} records (pagination summary)", "#{rows.size} rows read from the pages")
+      end
+      if grouped.rows.size != rows.size
+        diffs << diff(name, nil, "row count", "#{rows.size} rows on screen", "#{grouped.rows.size} rows in Roll up export")
+      end
+
+      rows.zip(grouped.rows).each_with_index do |(row, export_row), index|
+        next if row.nil? || export_row.nil?
+
+        compare_row(name, index + 1, row, export_row, diffs, warnings)
+      end
+
+      compare_totals(name, screen["totals"] || {}, grouped.total, diffs, warnings, label: "Roll up export")
+      sum_against_total(name, grouped, diffs, label: "Roll up export")
+
+      if individual
+        sum_against_total(name, individual, diffs, label: "Each line export")
+        TOTAL_FIELDS.each_value do |header|
+          a = number(grouped.total&.dig(header))
+          b = number(individual.total&.dig(header))
+          next if a.nil? && b.nil?
+          next if a && b && (a - b).abs <= @total_tolerance
+
+          diffs << diff(name, "TOTAL", header, "Roll up #{a.nil? ? 'missing' : a.to_s('F')}", "Each line #{b.nil? ? 'missing' : b.to_s('F')}")
+        end
+        if individual.rows.size < grouped.rows.size
+          diffs << diff(name, nil, "row count", "Each line has at least #{grouped.rows.size} rows", "#{individual.rows.size} rows")
+        end
+      end
+
+      build(name, rows.size, diffs, warnings)
+    end
+
+    # The saved version against the live screen it was saved from, same
+    # filters and criterion. Rows are matched by row id; order may differ.
+    def version_vs_live(name, live:, version:)
+      diffs = []
+      live_rows = Array(live["rows"]).index_by { |row| row["id"].to_s }
+      version_rows = Array(version["rows"]).index_by { |row| row["id"].to_s }
+
+      (live_rows.keys - version_rows.keys).each { |id| diffs << diff(name, id, "row", "on live screen", "missing from version") }
+      (version_rows.keys - live_rows.keys).each { |id| diffs << diff(name, id, "row", "missing from live screen", "on version") }
+
+      (live_rows.keys & version_rows.keys).each do |id|
+        ROW_FIELDS.each do |field, (_header, kind)|
+          a = live_rows[id][field]
+          b = version_rows[id][field]
+          next if same?(kind, a, b)
+
+          diffs << diff(name, id, field, "live #{a.inspect}", "version #{b.inspect}")
+        end
+      end
+
+      live_totals = live["totals"] || {}
+      version_totals = version["totals"] || {}
+      TOTAL_FIELDS.each_key do |key|
+        a = FiqAutomation.parse_money(live_totals[key])
+        b = FiqAutomation.parse_money(version_totals[key])
+        next if a.nil? && b.nil?
+        next if a && b && (a - b).abs <= @total_tolerance
+
+        diffs << diff(name, "TOTAL", key, "live #{live_totals[key].inspect}", "version #{version_totals[key].inspect}")
+      end
+
+      build(name, live_rows.size, diffs, [])
+    end
+
+    # Rows show the percentage the scenario set: every row with a preferred
+    # product takes `percent`, except the rows in `rows`, which have their own
+    # expected percentage and/or product.
+    #   expectations(name, screen:, percent: 75, rows: { "123" => { "percent" => 40 } })
+    def expectations(name, screen:, percent: nil, rows: {})
+      diffs = []
+      by_id = Array(screen["rows"]).index_by { |row| row["id"].to_s }
+      compared = 0
+
+      rows.each do |id, wanted|
+        row = by_id[id.to_s]
+        if row.nil?
+          diffs << diff(name, id, "row", "row #{id} on the screen", "not found")
+          next
+        end
+        compared += 1
+        if wanted["percent"] && number(row["percent"])&.to_i != wanted["percent"].to_i
+          diffs << diff(name, id, "percent", "#{wanted['percent']}%", row["percent"].inspect)
+        end
+        if wanted["product"] && text(row["product"]) != text(wanted["product"])
+          diffs << diff(name, id, "product", wanted["product"], row["product"].inspect)
+        end
+      end
+
+      if percent
+        by_id.each do |id, row|
+          next if rows.key?(id)
+          next if text(row["product"]).empty?
+
+          compared += 1
+          actual = number(row["percent"])&.to_i
+          diffs << diff(name, id, "percent", "#{percent}%", row["percent"].inspect) unless actual == percent.to_i
+        end
+      end
+
+      build(name, compared, diffs, [])
+    end
+
+    private
+
+    def compare_row(name, position, row, export_row, diffs, warnings)
+      ROW_FIELDS.each do |field, (header, kind)|
+        screen_value = row[field]
+        export_value = export_row[header]
+        next if same?(kind, screen_value, export_value)
+
+        if kind == :money && number(screen_value).nil? && number(export_value)&.zero?
+          warnings << diff(name, position, field, "missing on screen", "#{export_value} in export", id: row["id"])
+          next
+        end
+        diffs << diff(name, position, field, "screen #{screen_value.inspect}", "export #{export_value.inspect}", id: row["id"])
+      end
+    end
+
+    def compare_totals(name, totals, export_total, diffs, warnings, label:)
+      if export_total.nil?
+        diffs << diff(name, "TOTAL", "TOTAL row", "a TOTAL row", "none in #{label}")
+        return
+      end
+
+      TOTAL_FIELDS.each do |key, header|
+        a = FiqAutomation.parse_money(totals[key])
+        b = number(export_total[header])
+        next if a.nil? && b.nil?
+        next if a && b && (a - b).abs <= @total_tolerance
+
+        if a.nil? && b&.zero?
+          warnings << diff(name, "TOTAL", key, "missing on screen", "#{export_total[header]} in #{label}")
+          next
+        end
+        diffs << diff(name, "TOTAL", key, "screen #{totals[key].inspect}", "#{label} #{export_total[header].inspect}")
+      end
+    end
+
+    def sum_against_total(name, export, diffs, label:)
+      return if export.total.nil?
+
+      SUMMED_COLUMNS.each do |header|
+        next unless export.column?(header)
+
+        total = number(export.total[header])
+        next if total.nil?
+
+        sum = export.rows.sum { |row| number(row[header]) || 0 }
+        allowed = @total_tolerance + BigDecimal("0.005") * export.rows.size
+        next if (sum - total).abs <= allowed
+
+        diffs << diff(name, "TOTAL", header, "#{label} rows add up to #{sum.round(2).to_s('F')}", "TOTAL row says #{total.to_s('F')}")
+      end
+    end
+
+    def same?(kind, a, b)
+      case kind
+      when :text then text(a) == text(b)
+      when :percent then number(a)&.to_i == number(b)&.to_i
+      when :units then close?(a, b, UNITS_TOLERANCE)
+      else close?(a, b, @row_tolerance)
+      end
+    end
+
+    def close?(a, b, tolerance)
+      x = number(a)
+      y = number(b)
+      return x.nil? && y.nil? if x.nil? || y.nil?
+
+      (x - y).abs <= tolerance
+    end
+
+    def number(value)
+      FiqAutomation.parse_number(value)
+    rescue ArgumentError
+      nil
+    end
+
+    def text(value)
+      value.to_s.squish.then { |string| BLANK_TEXT.include?(string) ? "" : string }
+    end
+
+    def diff(check, row, field, expected, actual, id: nil)
+      { "check" => check, "row" => row&.to_s, "id" => id&.to_s, "field" => field, "expected" => expected.to_s, "actual" => actual.to_s }.compact
+    end
+
+    def build(name, compared, diffs, warnings)
+      Check.new(name: name, passed: diffs.empty?, compared: compared, diffs: diffs, warnings: warnings)
+    end
+  end
+end
