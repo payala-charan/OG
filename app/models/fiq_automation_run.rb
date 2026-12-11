@@ -39,6 +39,11 @@ class FiqAutomationRun < ApplicationRecord
     mode == "scenarios"
   end
 
+  # The tiers this run's list is built from, in the order they run.
+  def tier_names
+    scenarios? ? FiqAutomation::ScenarioGenerator::TIERS : FiqAutomation::CombinationGenerator::TIERS
+  end
+
   def refresh_status_counts!
     counts = combinations.group(:status).count
     update_columns(status_counts: counts, updated_at: Time.current)

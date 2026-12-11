@@ -55,16 +55,26 @@
     </div>
 
     <% if @run.tier_counts.present? %>
-      <h3>Combinations per tier</h3>
-      <p class="ca-note">Listed once per group and repeated for each conversion criterion. "Cut" is what the cap of <%= @run.max_combinations %> left out.</p>
+      <% if @run.scenarios? %>
+        <h3>Scenarios per tier</h3>
+        <p class="ca-note">Pairwise scenarios cover every pair of criterion, filter, bulk % and row edit; focused scenarios repeat sequences that have broken before.</p>
+      <% else %>
+        <h3>Combinations per tier</h3>
+        <p class="ca-note">Listed once per group and repeated for each conversion criterion. "Cut" is what the cap of <%= @run.max_combinations %> left out.</p>
+      <% end %>
       <% @run.tier_counts.each do |group, info| %>
-        <p style="margin:.8rem 0 .2rem;"><b><%= group %></b>: <%= info["per_strategy"] %> per criterion ·
-          <%= FiqAutomation::FILTER_KEYS.map { |key| "#{info['catalog'][key]} #{key}" }.join(", ") %></p>
+        <p style="margin:.8rem 0 .2rem;"><b><%= group %></b>: <%= info["per_strategy"] %> <%= @run.scenarios? ? "scenarios" : "per criterion" %> ·
+          <%= FiqAutomation::FILTER_KEYS.map { |key| "#{info.dig('catalog', key)} #{key}" }.join(", ") %></p>
+        <% if info["anchor"].present? %>
+          <p class="ca-note" style="margin:0 0 .3rem;">Filter values used (most common line):
+            <%= FiqAutomation::FILTER_KEYS.map { |key| "#{key}: #{info['anchor'][key].presence || '—'}" }.join(" · ") %></p>
+        <% end %>
         <table class="ca-table fa-tiers" style="max-width:520px;">
           <thead><tr><th>Tier</th><th>Planned</th><th>Generated</th><th>Cut by cap</th></tr></thead>
           <tbody>
-            <% FiqAutomation::CombinationGenerator::TIERS.each do |tier| %>
-              <% counts = info["tiers"].fetch(tier) %>
+            <% @run.tier_names.each do |tier| %>
+              <% counts = info.dig("tiers", tier) %>
+              <% next if counts.nil? %>
               <tr><td><%= tier.humanize %></td><td><%= counts["planned"] %></td><td><%= counts["generated"] %></td><td><%= counts["cut"] %></td></tr>
             <% end %>
           </tbody>

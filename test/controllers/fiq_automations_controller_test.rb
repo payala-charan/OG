@@ -202,6 +202,28 @@ class FiqAutomationsControllerTest < ActionDispatch::IntegrationTest
     assert_select ".ca-alert.warn", text: /1 versions were created in FIQ/
   end
 
+  test "a scenario run's page shows its pairwise and focused tiers, the filter values used and each scenario's checks" do
+    run = create_run(status: :completed)
+    run.update!(mode: "scenarios", tier_counts: { "Pegfilgrastim" => {
+      "tiers" => { "pairwise" => { "planned" => 21, "generated" => 21, "cut" => 0 }, "focused" => { "planned" => 6, "generated" => 6, "cut" => 0 } },
+      "catalog" => { "hospitals" => 2, "departments" => 1, "payors" => 3, "products" => 2 }, "per_strategy" => 27,
+      "anchor" => { "hospitals" => "North Hospital", "departments" => "Oncology", "payors" => "Aetna", "products" => "Alpha" }
+    } })
+    add_combination(run, 1, strategy: "low_cost", tier: "focused", status: "version_mismatch", scenario: { "name" => "F edit under filter then clear" },
+                            checks: { "version_vs_live" => { "passed" => false, "compared" => 64, "diffs" => 1, "warnings" => 0 } },
+                            diffs: [ { "check" => "version_vs_live", "row" => "76434", "field" => "percent", "expected" => "live \"40\"", "actual" => "version \"100\"" } ])
+    run.refresh_status_counts!
+
+    get fiq_automation_path(run)
+
+    assert_response :success
+    assert_select ".fa-tiers td", text: "Pairwise"
+    assert_select ".fa-tiers td", text: "Focused"
+    assert_match "North Hospital", response.body
+    assert_match "F edit under filter then clear", response.body
+    assert_match "version_vs_live: fail", response.body
+  end
+
   test "export gives csv and xlsx with the same filters as the table" do
     run = create_run(status: :completed)
     add_combination(run, 1, strategy: "low_cost", tier: "baseline", status: "saved", fiq_version_name: "OZ-1-1-lc", fiq_history_id: "55", row_count: 4,

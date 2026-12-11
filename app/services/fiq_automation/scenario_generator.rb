@@ -36,6 +36,8 @@ module FiqAutomation
       [ "all_four", %w[hospitals departments payors products] ]
     ].freeze
 
+    TIERS = %w[pairwise focused].freeze
+
     BULK_LEVELS = %w[none global filtered].freeze
     EDIT_LEVELS = %w[none percent product].freeze
 
