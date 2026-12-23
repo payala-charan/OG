@@ -11,6 +11,9 @@ module FiqAutomation
   class ConfigurationError < Error; end
   class RunInProgressError < Error; end
   class ScreenError < Error; end
+  # The scenario needs something the screen does not have (no row with a
+  # preferred product to edit), so it is skipped, not counted as an error.
+  class NothingToEdit < ScreenError; end
 
   # FIQ strategy => short code used in generated version names.
   STRATEGIES = {
@@ -32,6 +35,28 @@ module FiqAutomation
   DEFAULT_MAX_COMBINATIONS = 300
   MAX_COMBINATIONS_LIMIT = 5000
   SAVE_NAME = "OZ Automation"
+
+  # "combinations": many filter sets, version totals against live totals.
+  # "scenarios": a short pairwise list of feature scenarios, each checked
+  # export against screen and version against live, row by row.
+  MODES = %w[combinations scenarios].freeze
+
+  # Percentages the scenarios apply. They differ from each other and from 100
+  # so a row that kept the wrong percentage is visible.
+  GLOBAL_BULK_PERCENT = 75
+  FILTERED_BULK_PERCENT = 60
+  SECOND_BULK_PERCENT = 80
+  LIVE_BULK_BEFORE_VERSION = 55
+  # A live row edit, with no bulk %, before the version is opened by its address.
+  LIVE_ROW_EDIT_BEFORE_VERSION = 65
+  ROW_EDIT_PERCENT = 40
+  VERSION_EDIT_PERCENT = 30
+  # Another tab's live work under an open, out-of-date tab (FIQ #3699 item 5).
+  OTHER_TAB_BULK_PERCENT = 50
+  OTHER_TAB_EDIT_PERCENT = 90
+  # The other tab's second row edit, and the edit the out-of-date tab then tries.
+  OTHER_TAB_SECOND_EDIT_PERCENT = 80
+  STALE_TAB_EDIT_PERCENT = 70
 
   ALLOWED_HOSTS = %w[localhost 127.0.0.1].freeze
   ALLOWED_PORT = 3000
@@ -84,6 +109,21 @@ module FiqAutomation
 
     amount = BigDecimal(cleaned)
     negative ? -amount : amount
+  end
+
+  def self.runner_for(run)
+    run.mode == "scenarios" ? ScenarioRunner : Runner
+  end
+
+  # "45%", "45.5", 45 => BigDecimal; "$1,234.50" too. Blank or "—" is nil.
+  def self.parse_number(value)
+    return nil if value.nil?
+    return BigDecimal(value.to_s) if value.is_a?(Numeric)
+
+    text = value.to_s.strip.delete("%")
+    return nil if text.blank? || text == "—"
+
+    parse_money(text)
   end
 
   # Decimals are stored in JSON as plain strings, never as floats.

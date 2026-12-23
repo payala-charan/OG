@@ -2,7 +2,7 @@
 
 class FiqAutomationsController < ApplicationController
   before_action :require_login
-  before_action :set_run, only: [ :show, :stop, :resume, :export, :screenshot ]
+  before_action :set_run, only: [ :show, :stop, :resume, :review, :export, :screenshot ]
 
   PER_PAGE = 200
   XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
@@ -13,6 +13,30 @@ class FiqAutomationsController < ApplicationController
     @watched_run = current_user.fiq_automation_runs.find_by(id: params[:run_id]) if params[:run_id].present?
     @worker_running = FiqAutomation.worker_running?
     @in_progress = FiqAutomationRun.in_progress.first
+    @group_lists = @team_options.to_h { |_label, team_id| [ team_id.to_s, FiqAutomation::GroupCatalog.for_team(team_id) ] }
+  end
+
+  # The drug groups the team has in FIQ, for the Drug groups list.
+  def groups
+    result = FiqAutomation::GroupCatalog.for_team(params[:team_id].to_s)
+    render json: { groups: result.groups, error: result.error }
+  end
+
+  # Starts (or restarts) the AI review of a scenario run's failures.
+  def review
+    unless @run.scenarios? && @run.finished?
+      redirect_to fiq_automation_path(@run), alert: "The AI review is for finished scenario runs." and return
+    end
+
+    @run.update_columns(ai_review: { "status" => "queued" }, updated_at: Time.current)
+    begin
+      FiqAutomationReviewJob.perform_async(@run.id)
+      notice = FiqAutomation.worker_running? ? "AI review started. This page refreshes until it is ready." : "AI review queued. Start `bundle exec sidekiq` to run it."
+    rescue RedisClient::CannotConnectError
+      FiqAutomation::AiReview.new(@run).call
+      notice = "AI review finished."
+    end
+    redirect_to fiq_automation_path(@run, anchor: "ai-review"), notice: notice
   end
 
   def create
@@ -48,6 +72,18 @@ class FiqAutomationsController < ApplicationController
     scope = @run.combinations.with_status(params[:status]).with_strategy(params[:strategy])
     respond_to do |format|
       format.html do
+        @status_counts = @run.status_counts
+        if @run.scenarios?
+          @explainer = FiqAutomation::ScenarioExplainer.new(@run)
+          @findings = @explainer.findings
+          @ai_review = @run.ai_review || {}
+          @ai_by_key = Array(@ai_review["findings"]).index_by { |review| review["key"] }
+          @combinations = @explainer.combinations.select do |combination|
+            (params[:status].blank? || combination.status == params[:status]) && (params[:strategy].blank? || combination.strategy == params[:strategy])
+          end
+          render :scenarios and return
+        end
+
         @filtered_total = scope.count
         @page = [ params[:page].to_i, 1 ].max
         @combinations = scope.order(:seq).offset((@page - 1) * PER_PAGE).limit(PER_PAGE)
@@ -140,11 +176,28 @@ class FiqAutomationsController < ApplicationController
       seed: params[:seed].to_s.strip.presence || 1,
       max_combinations: params[:max_combinations].to_s.strip.presence || FiqAutomation::DEFAULT_MAX_COMBINATIONS,
       progress_message: "Queued"
+    }.merge(scenario_attributes)
+  end
+
+  def scenario_attributes
+    mode = params[:mode].to_s.presence_in(FiqAutomation::MODES) || "combinations"
+    return { mode: mode } unless mode == "scenarios"
+
+    boolean = ActiveModel::Type::Boolean.new
+    {
+      mode: mode,
+      full_criteria: boolean.cast(params[:full_criteria]) || false,
+      cleanup_versions: boolean.cast(params.fetch(:cleanup_versions, "0")) || false,
+      row_tolerance: params[:row_tolerance].to_s.strip.presence || "0.02",
+      total_tolerance: params[:total_tolerance].to_s.strip.presence || "1"
     }
   end
 
+  # Ticked groups (groups[]) plus any typed in "Other groups".
   def groups_param
-    groups = params[:groups].to_s.split(/[\n,]/).map(&:squish).reject(&:blank?).uniq
+    ticked = params[:groups].is_a?(Array) ? params[:groups] : params[:groups].to_s.split(/[\n,]/)
+    typed = params[:other_groups].to_s.split(/[\n,]/)
+    groups = (ticked + typed).map { |group| group.to_s.squish }.reject(&:blank?).uniq
     groups.presence || FiqAutomation::DEFAULT_GROUPS.dup
   end
 
@@ -154,7 +207,13 @@ class FiqAutomationsController < ApplicationController
   end
 
   def start_notice(run)
-    what = run.dry_run ? "Dry run started: the combinations are listed and nothing is saved." : "Saving versions in FIQ on #{run.base_url}."
+    what = if run.dry_run
+             "Dry run started: the #{run.scenarios? ? 'scenarios' : 'combinations'} are listed and nothing is saved."
+           elsif run.scenarios?
+             "Running scenarios in FIQ on #{run.base_url}: export against screen and version against live."
+           else
+             "Saving versions in FIQ on #{run.base_url}."
+           end
     where = run.visible ? " Chrome opens on this computer." : ""
     waiting = FiqAutomation.worker_running? ? "" : " No Sidekiq worker is running yet; start `bundle exec sidekiq` to begin."
     "#{what}#{where}#{waiting}"

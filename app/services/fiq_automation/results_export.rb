@@ -11,8 +11,10 @@ module FiqAutomation
       "FIQ version name", "FIQ history id", "Live total units", "Saved total units",
       "Live cost difference", "Saved cost difference", "Live margin difference", "Saved margin difference",
       "Live total purchase cost", "Saved total purchase cost", "Live total margin", "Saved total margin",
-      "Flash message", "Error", "Page URL", "Duration (ms)"
+      "Flash message", "Error", "Page URL", "Duration (ms)", "Scenario", "Failed checks", "Checks", "Files"
     ].freeze
+
+    DIFF_HEADERS = [ "Seq", "Scenario", "Strategy", "Kind", "Check", "Row", "Row id", "Field", "Expected", "Actual" ].freeze
 
     DECIMAL_KEYS = %w[total_units blended_conversion_cost_diff blended_conversion_margin_diff total_purchase_cost total_margin].freeze
 
@@ -35,6 +37,18 @@ module FiqAutomation
       workbook.add_worksheet(name: "Combinations") do |sheet|
         sheet.add_row HEADERS, style: header
         each_row { |row| sheet.add_row row.map { |value| value.is_a?(BigDecimal) ? value.to_s("F") : value }, types: [ :string ] * row.size }
+      end
+      if @combinations.where.not(diffs: []).exists?
+        workbook.add_worksheet(name: "Diffs") do |sheet|
+          sheet.add_row DIFF_HEADERS, style: header
+          @combinations.where.not(diffs: []).find_each(batch_size: 500) do |combination|
+            Array(combination.diffs).each do |diff|
+              values = [ combination.seq, combination.scenario_name, combination.strategy, diff["warning"] ? "warning" : "diff",
+                         diff["check"], diff["row"], diff["id"], diff["field"], diff["expected"], diff["actual"] ]
+              sheet.add_row values, types: [ :string ] * values.size
+            end
+          end
+        end
       end
       package.to_stream.read
     end
@@ -59,7 +73,8 @@ module FiqAutomation
         combination.seq, combination.group, combination.quarter, combination.strategy, combination.tier,
         combination.filters.to_json, combination.filter_count, combination.row_count, combination.status,
         combination.fiq_version_name, combination.fiq_history_id, *totals,
-        combination.flash_message, combination.error_message, combination.page_url, combination.duration_ms
+        combination.flash_message, combination.error_message, combination.page_url, combination.duration_ms,
+        combination.scenario_name, combination.failed_checks.join(", "), combination.checks.presence&.to_json, combination.artifacts_path
       ]
     end
   end

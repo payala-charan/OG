@@ -1,4 +1,4 @@
-<div class="ca-wrap fa-wide">
+<div class="ca-wrap fa-wide fa-page">
   <%= render "fiq_automations/styles" %>
 
   <div class="ca-hero">
@@ -55,16 +55,26 @@
     </div>
 
     <% if @run.tier_counts.present? %>
-      <h3>Combinations per tier</h3>
-      <p class="ca-note">Listed once per group and repeated for each conversion criterion. "Cut" is what the cap of <%= @run.max_combinations %> left out.</p>
+      <% if @run.scenarios? %>
+        <h3>Scenarios per tier</h3>
+        <p class="ca-note">Pairwise scenarios cover every pair of criterion, filter, bulk % and row edit; focused scenarios repeat sequences that have broken before.</p>
+      <% else %>
+        <h3>Combinations per tier</h3>
+        <p class="ca-note">Listed once per group and repeated for each conversion criterion. "Cut" is what the cap of <%= @run.max_combinations %> left out.</p>
+      <% end %>
       <% @run.tier_counts.each do |group, info| %>
-        <p style="margin:.8rem 0 .2rem;"><b><%= group %></b>: <%= info["per_strategy"] %> per criterion ·
-          <%= FiqAutomation::FILTER_KEYS.map { |key| "#{info['catalog'][key]} #{key}" }.join(", ") %></p>
+        <p style="margin:.8rem 0 .2rem;"><b><%= group %></b>: <%= info["per_strategy"] %> <%= @run.scenarios? ? "scenarios" : "per criterion" %> ·
+          <%= FiqAutomation::FILTER_KEYS.map { |key| "#{info.dig('catalog', key)} #{key}" }.join(", ") %></p>
+        <% if info["anchor"].present? %>
+          <p class="ca-note" style="margin:0 0 .3rem;">Filter values used (most common line):
+            <%= FiqAutomation::FILTER_KEYS.map { |key| "#{key}: #{info['anchor'][key].presence || '—'}" }.join(" · ") %></p>
+        <% end %>
         <table class="ca-table fa-tiers" style="max-width:520px;">
           <thead><tr><th>Tier</th><th>Planned</th><th>Generated</th><th>Cut by cap</th></tr></thead>
           <tbody>
-            <% FiqAutomation::CombinationGenerator::TIERS.each do |tier| %>
-              <% counts = info["tiers"].fetch(tier) %>
+            <% @run.tier_names.each do |tier| %>
+              <% counts = info.dig("tiers", tier) %>
+              <% next if counts.nil? %>
               <tr><td><%= tier.humanize %></td><td><%= counts["planned"] %></td><td><%= counts["generated"] %></td><td><%= counts["cut"] %></td></tr>
             <% end %>
           </tbody>
@@ -102,7 +112,7 @@
               <td><%= combination.seq %></td>
               <td><%= combination.group %></td>
               <td><%= FiqAutomation::STRATEGY_LABELS.fetch(combination.strategy, combination.strategy) %></td>
-              <td><%= combination.tier.humanize %></td>
+              <td><%= combination.scenario_name.presence || combination.tier.humanize %></td>
               <td class="fa-filters">
                 <% if combination.filter_count.zero? %>
                   none
@@ -144,6 +154,21 @@
               </td>
               <td>
                 <%= combination.error_message.presence || combination.flash_message.presence %>
+                <% if combination.checks.present? %>
+                  <details>
+                    <summary class="<%= 'fa-diff' if combination.failed_checks.any? %>">checks</summary>
+                    <ul style="margin:.25rem 0;padding-left:1rem;">
+                      <% combination.checks.each do |name, result| %>
+                        <% next unless result.is_a?(Hash) %>
+                        <li class="<%= 'fa-diff' unless result['passed'] %>"><%= name %>: <%= result["passed"] ? "pass" : "fail" %>, <%= result["compared"] %> compared, <%= result["diffs"] %> diffs, <%= result["warnings"] %> warnings</li>
+                      <% end %>
+                    </ul>
+                    <% Array(combination.diffs).first(10).each do |diff| %>
+                      <div class="fa-filters"><%= diff["warning"] ? "warning" : "diff" %> [<%= diff["check"] %>] row <%= diff["row"] || "-" %> <%= diff["field"] %>: expected <%= diff["expected"] %>, got <%= diff["actual"] %></div>
+                    <% end %>
+                    <% if combination.artifacts_path.present? %><div class="fa-hint">Files: <%= combination.artifacts_path %></div><% end %>
+                  </details>
+                <% end %>
                 <% if combination.screenshot_path.present? %>
                   <%= link_to "screenshot", screenshot_fiq_automation_path(@run, combination_id: combination.id), target: "_blank", rel: "noopener", class: "ca-link" %>
                 <% end %>

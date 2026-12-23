@@ -678,6 +678,29 @@
               </button>
             </div>
           </div>
+          <!-- Cost Analytics Comparison Feature -->
+          <div class="feature-card" data-aos="fade-up" data-aos-delay="1146">
+            <div class="feature-icon" style="background: linear-gradient(135deg, var(--primary) 0%, var(--secondary) 100%);">
+              <i class="fas fa-not-equal"></i>
+            </div>
+            <div class="feature-content">
+              <h3>Cost Analytics Comparison</h3>
+              <p>Pick a team, pull every Cost Analytics generic group from staging and production in parallel, and compare every displayed cell.</p>
+              <ul class="feature-benefits">
+                <li><i class="fas fa-check-circle"></i> Team-only selection, both environments in parallel</li>
+                <li><i class="fas fa-check-circle"></i> Auto-realigns quarters if staging and production differ</li>
+                <li><i class="fas fa-check-circle"></i> Differences shown in OG plus downloadable color-coded Excel</li>
+              </ul>
+            </div>
+            <div class="feature-actions">
+              <%= link_to cost_analytics_comparisons_path, class: "btn-primary" do %>
+                <i class="fas fa-not-equal"></i> Start Comparison
+              <% end %>
+              <button class="btn-outline-primary" onclick="showFeatureInfo('cost_analytics_comparison')">
+                <i class="fas fa-info-circle"></i> Learn More
+              </button>
+            </div>
+          </div>
           <!-- FIQ Utilization Versions Feature -->
           <div class="feature-card" data-aos="fade-up" data-aos-delay="1147">
             <div class="feature-icon" style="background: linear-gradient(135deg, var(--primary) 0%, var(--secondary) 100%);">
@@ -2213,6 +2236,20 @@
           benefits: [
             'Review the exact Cost Analytics values behind each grand total',
             'Open any generic group on Cost Analytics from its results'
+          ]
+        },
+        cost_analytics_comparison: {
+          title: 'Cost Analytics Comparison',
+          description: 'Sign in to staging and production for the selected team, pull every generic group on Cost Analytics in parallel, and compare every displayed cell.',
+          features: [
+            'Only the team is chosen; staging and production are read in parallel Sidekiq jobs',
+            'If production shows different quarters than staging, production is re-read on staging\'s quarters',
+            'Groups, tables, and rows are matched by name and columns by header, never by position',
+            'Exact cell-by-cell comparison with numeric differences calculated automatically'
+          ],
+          benefits: [
+            'Review all differences directly in OG with summary stats',
+            'Download a color-coded Excel workbook with Summary, Comparison, and Differences sheets'
           ]
         },
         margin_report_validation: {

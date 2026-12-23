@@ -1,0 +1,397 @@
+<%# The results page of a scenario run: what failed, in which scenario, the
+    values that differed, how to reproduce it, and the AI review. %>
+<% explainer = @explainer %>
+<% all = explainer.combinations %>
+<% finished = all.reject(&:pending?) %>
+<% passed = finished.count { |c| c.status == "passed" } %>
+<% failed = finished.count { |c| FiqAutomationCombination::FAILED_SCENARIO_STATUSES.include?(c.status) } %>
+<% errored = finished.count { |c| c.status == "error" } %>
+<% ai_status = @ai_review["status"] %>
+<% skipped_statuses = %w[skipped_empty not_applicable] %>
+<% bucket = ->(c) { if c.status == "passed" then "passed" elsif c.status == "error" then "error" elsif c.pending? then "pending" elsif skipped_statuses.include?(c.status) then "skipped" else "failed" end } %>
+<% totals = all.group_by(&bucket).transform_values(&:size) %>
+<% money_tol = ->(v) { v.to_d == v.to_d.round ? "$#{v.to_i}" : "$#{format('%.2f', v)}" } %>
+<div class="ca-wrap fa-wide fa-page">
+  <%= render "fiq_automations/styles" %>
+  <%= render "fiq_automations/scenario_styles" %>
+
+  <div class="ca-hero sd-hero">
+    <div class="sd-hero-top">
+      <div>
+        <div class="sd-eyebrow">Utilization Report scenarios</div>
+        <h1>Run #<%= @run.id %><%= " · dry run" if @run.dry_run %> <span class="ca-chip ca-chip-<%= @run.status %>"><%= @run.status %></span></h1>
+      </div>
+      <div class="ca-actions" style="margin-top:0;">
+        <% if @run.running? || @run.pending? %>
+          <%= button_to "Stop after current scenario", stop_fiq_automation_path(@run), method: :post, class: "ca-btn ca-btn-sm ca-btn-outline", form: { style: "display:inline" } %>
+        <% end %>
+        <% if @run.resumable? %>
+          <%= button_to "Resume pending (#{@status_counts['pending'].to_i})", resume_fiq_automation_path(@run), method: :post, class: "ca-btn ca-btn-sm", form: { style: "display:inline" } %>
+        <% end %>
+        <%= link_to "Export Excel", export_fiq_automation_path(@run, format: :xlsx), class: "ca-btn ca-btn-sm ca-btn-outline" %>
+        <%= link_to "All runs", fiq_automations_path, class: "ca-btn ca-btn-sm ca-btn-outline" %>
+      </div>
+    </div>
+    <div class="sd-meta">
+      <span><b>Quarter</b> <%= @run.quarter %></span>
+      <span><b>Team</b> <%= @run.team_id %></span>
+      <span><b>Criteria</b> <%= @run.strategies.map { |s| FiqAutomation::STRATEGY_LABELS.fetch(s, s) }.join(", ") %></span>
+      <span><b>Drug groups</b> <%= Array(@run.groups).size %></span>
+      <span><b>Allowed difference</b> <%= money_tol.call(@run.row_tolerance) %> a row, <%= money_tol.call(@run.total_tolerance) %> a total</span>
+      <span><b>Versions</b> <%= @run.cleanup_versions ? "deleted after checks" : "kept in FIQ" %></span>
+      <span><b>Started</b> <%= @run.created_at.strftime("%b %-d, %H:%M") %></span>
+    </div>
+    <% if all.any? %>
+      <div class="sd-progress" role="img" aria-label="<%= totals.map { |k, v| "#{v} #{k}" }.join(', ') %>">
+        <% %w[passed failed error skipped pending].each do |kind| %>
+          <% if totals[kind].to_i.positive? %><span class="sd-p-<%= kind %>" style="flex:<%= totals[kind] %>" title="<%= totals[kind] %> <%= kind %>"></span><% end %>
+        <% end %>
+      </div>
+      <div class="sd-legend">
+        <% { "passed" => "passed", "failed" => "failed a check", "error" => "error", "skipped" => "skipped", "pending" => "not run yet" }.each do |kind, label| %>
+          <span><i class="sd-dot sd-p-<%= kind %>"></i><b><%= totals[kind].to_i %></b> <%= label %></span>
+        <% end %>
+        <span class="sd-legend-total"><%= all.size - totals["pending"].to_i %> of <%= all.size %> scenarios done</span>
+      </div>
+    <% end %>
+  </div>
+
+  <nav class="sd-nav">
+    <a href="#overview">Overview</a>
+    <% if Array(@run.groups).size > 1 %><a href="#groups">Drug groups</a><% end %>
+    <% if @findings.any? %><a href="#problems">Problems <b><%= @findings.size %></b></a><% end %>
+    <% if @run.finished? && !@run.dry_run && @findings.any? %><a href="#ai-review">AI review</a><% end %>
+    <a href="#scenarios">Scenarios <b><%= all.size %></b></a>
+  </nav>
+
+  <% if flash[:notice] %><div class="ca-alert notice"><%= flash[:notice] %></div><% end %>
+  <% if flash[:alert] %><div class="ca-alert alert"><%= flash[:alert] %></div><% end %>
+  <% if @run.error_message.present? %><div class="ca-alert alert"><%= @run.error_message %></div><% end %>
+  <% if @run.in_progress? || %w[queued running].include?(ai_status) %>
+    <div class="ca-alert warn"><%= @run.in_progress? ? "The run is working: #{@run.progress_message}" : "The AI review is working." %> This page refreshes every few seconds.</div>
+    <script>setTimeout(function () { window.location.reload(); }, 4000);</script>
+  <% end %>
+
+  <%# ---- verdict ---------------------------------------------------- %>
+  <% verdict = if @run.dry_run then [ "dry", "Dry run: #{all.size} scenarios listed, nothing was saved." ]
+               elsif finished.empty? then [ "dry", "No scenario has finished yet." ]
+               elsif failed.zero? && errored.zero? then [ "pass", "All #{finished.size} scenarios passed." ]
+               else [ "fail", "#{failed + errored} of #{finished.size} scenarios did not pass, from #{pluralize(@findings.size, 'distinct problem')}." ]
+               end %>
+  <div class="sd-verdict sd-verdict-<%= verdict[0] %>" id="overview">
+    <div class="sd-verdict-main"><%= verdict[1] %></div>
+    <div class="sd-verdict-sub">
+      <% if finished.any? && (failed + errored).positive? %>See <a href="#problems">What failed</a> for the values that differ and the steps to reproduce each problem.<% end %>
+      <% if totals["pending"].to_i.positive? && !@run.in_progress? %> <%= totals["pending"] %> scenarios have not run yet<%= "; press Resume pending to run them" if @run.resumable? %>.<% end %>
+    </div>
+  </div>
+
+  <% kept = all.select { |c| c.fiq_version_name.present? && !(c.checks || {})["version_deleted"] } %>
+  <% if kept.any? %>
+    <div class="ca-alert notice"><%= pluralize(kept.size, "version") %> saved by this run <%= kept.size == 1 ? "is" : "are" %> kept in FIQ, named <code>OZ-<%= @run.id %>-…</code>. Each scenario's version name is in the table below and in the Excel export.</div>
+  <% end %>
+
+  <%# ---- drug groups ------------------------------------------------- %>
+  <% if Array(@run.groups).size > 1 %>
+    <div class="ca-card" id="groups">
+      <h2 style="margin-top:0;">Drug groups</h2>
+      <p class="ca-note">Click a group to list only its scenarios.</p>
+      <div class="sd-groups">
+        <% Array(@run.groups).each do |group| %>
+          <% rows = all.select { |c| c.group == group } %>
+          <% t = rows.group_by(&bucket).transform_values(&:size) %>
+          <% state = if rows.empty? then [ "none", "No scenarios" ]
+                     elsif t["pending"].to_i == rows.size then [ "wait", "Not run yet" ]
+                     elsif t["failed"].to_i + t["error"].to_i > 0 then [ "fail", [ (t["failed"].to_i.positive? ? "#{t['failed']} failed a check" : nil), (t["error"].to_i.positive? ? "#{t['error']} #{'error'.pluralize(t['error'])}" : nil) ].compact.join(", ") ]
+                     elsif t["pending"].to_i > 0 then [ "wait", "In progress" ]
+                     else [ "pass", "All passed" ] end %>
+          <button type="button" class="sd-group sd-group-<%= state[0] %>" data-pick-group="<%= group %>">
+            <span class="sd-group-name"><%= group %></span>
+            <span class="sd-group-state"><%= state[1] %></span>
+            <span class="sd-mini">
+              <% %w[passed failed error skipped pending].each do |kind| %>
+                <% if t[kind].to_i.positive? %><span class="sd-p-<%= kind %>" style="flex:<%= t[kind] %>"></span><% end %>
+              <% end %>
+            </span>
+            <span class="sd-group-counts"><%= t["passed"].to_i %> passed<%= " · #{t['skipped']} skipped" if t["skipped"].to_i.positive? %> · <%= t["pending"].to_i %> to run of <%= rows.size %></span>
+          </button>
+        <% end %>
+      </div>
+    </div>
+  <% end %>
+
+  <%# ---- matrix: criterion x outcome --------------------------------- %>
+  <% unless finished.empty? %>
+    <div class="ca-card">
+      <h2 style="margin-top:0;">Results by conversion criterion and check</h2>
+      <p class="ca-note">Each scenario runs up to four checks. A cell counts the scenarios where that check failed; click a criterion to list only its scenarios.</p>
+      <div class="fa-scroll">
+        <table class="fa-table sd-matrix">
+          <thead>
+            <tr>
+              <th>Conversion criterion</th><th>Scenarios</th><th>Passed</th>
+              <% FiqAutomation::ScenarioExplainer::CHECK_ORDER.each do |check| %>
+                <th><%= FiqAutomation::ScenarioExplainer::CHECK_LABELS[check] %></th>
+              <% end %>
+              <th>Error</th>
+            </tr>
+          </thead>
+          <tbody>
+            <% @run.strategies.each do |strategy| %>
+              <% rows = finished.select { |c| c.strategy == strategy } %>
+              <tr>
+                <td><a href="#scenarios" data-pick-strategy="<%= strategy %>"><%= FiqAutomation::STRATEGY_LABELS.fetch(strategy, strategy) %></a></td>
+                <td><%= rows.size %></td>
+                <td class="sd-pass-cell"><%= rows.count { |c| c.status == "passed" } %></td>
+                <% FiqAutomation::ScenarioExplainer::CHECK_ORDER.each do |check| %>
+                  <% n = rows.count { |c| c.failed_checks.any? { |name| FiqAutomation::ScenarioExplainer.check_family(name) == check } } %>
+                  <td class="<%= 'sd-fail-cell' if n.positive? %>"><%= n.positive? ? n : "—" %></td>
+                <% end %>
+                <% e = rows.count { |c| c.status == "error" } %>
+                <td class="<%= 'sd-fail-cell' if e.positive? %>"><%= e.positive? ? e : "—" %></td>
+              </tr>
+            <% end %>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  <% end %>
+
+  <%# ---- AI review --------------------------------------------------- %>
+  <% if @run.finished? && !@run.dry_run && @findings.any? %>
+    <div class="ca-card" id="ai-review">
+      <div class="sd-head">
+        <h2 style="margin:0;">AI review</h2>
+        <%= button_to(ai_status.present? ? "Run AI review again" : "Run AI review", review_fiq_automation_path(@run), method: :post,
+                      class: "ca-btn ca-btn-sm", disabled: %w[queued running].include?(ai_status), form: { style: "display:inline" }) %>
+      </div>
+      <p class="ca-note">An OpenAI model reads each problem below and explains it. Hospital, department, payer and product names are replaced by tokens such as PAYER_1 before anything is sent; numbers, row ids and steps are sent.</p>
+      <% case ai_status %>
+      <% when nil %>
+        <p>Not run yet.</p>
+      <% when "queued", "running" %>
+        <p><span class="fa-status fa-status-pending"><%= ai_status %></span> <%= @ai_review["model"] %></p>
+      <% when "unavailable", "failed" %>
+        <div class="ca-alert alert"><%= @ai_review["error"] %></div>
+      <% when "done" %>
+        <div class="sd-ai-overview"><%= @ai_review["overview"] %></div>
+        <p class="fa-hint"><%= @ai_review["model"] %> · <%= @ai_review["generated_at"]&.then { |t| Time.zone.parse(t).strftime("%b %-d, %H:%M") } %> · <%= @ai_review["masked_names"].to_i %> names masked. The AI's causes are hypotheses; check them in FIQ.</p>
+        <% if @ai_review["sent"].present? %>
+          <details class="sd-details"><summary>What was sent (masked)</summary><pre class="sd-pre"><%= JSON.pretty_generate(@ai_review["sent"]) %></pre></details>
+        <% end %>
+      <% end %>
+    </div>
+  <% end %>
+
+  <%# ---- what failed ------------------------------------------------- %>
+  <% if @findings.any? %>
+    <h2 class="sd-section" id="problems">What failed</h2>
+    <p class="ca-note">Scenarios that failed on the same rows and values are grouped into one problem, so ten scenarios failing on one row read as one problem.</p>
+    <% @findings.each_with_index do |finding, index| %>
+      <% example = finding.example %>
+      <% review = @ai_by_key[finding.key] %>
+      <% sides = FiqAutomation::ScenarioExplainer::CHECK_SIDES.fetch(finding.check, [ "Expected", "Actual" ]) %>
+      <div class="ca-card sd-finding sd-sev-<%= finding.severity %>" id="finding-<%= finding.key %>">
+        <div class="sd-head">
+          <h3 style="margin:0;">Problem <%= index + 1 %>: <%= finding.title %></h3>
+          <span class="sd-sev"><%= finding.check == "error" ? "Stopped with an error" : { "high" => "Money differs", "medium" => "A shown value differs", "low" => "Count or layout" }.fetch(finding.severity, finding.severity) %></span>
+        </div>
+
+        <div class="sd-chips"><b>Failed in <%= pluralize(finding.scenario_count, "scenario") %>:</b>
+          <% finding.combinations.each_with_index do |c, i| %>
+            <% if i == 8 %><details class="sd-more"><summary><%= finding.combinations.size - 8 %> more</summary><% end %>
+            <a class="sd-chip" href="#scenario-<%= c.seq %>" data-show-row title="<%= explainer.description(c) %>">#<%= c.seq %><%= " #{c.group} ·" if Array(@run.groups).size > 1 %> <%= FiqAutomation::STRATEGY_LABELS.fetch(c.strategy, c.strategy) %></a>
+          <% end %>
+          <% if finding.combinations.size > 8 %></details><% end %>
+        </div>
+
+        <% if review %>
+          <div class="sd-ai">
+            <div class="sd-ai-tag">AI review · <%= review["confidence"] %> confidence</div>
+            <p><%= review["summary"] %></p>
+            <% if review["impact"].present? %><p><b>Impact:</b> <%= review["impact"] %></p><% end %>
+            <% if review["likely_cause"].present? %><p><b>Likely cause (hypothesis):</b> <%= review["likely_cause"] %></p><% end %>
+            <% if Array(review["what_to_check"]).any? %>
+              <p style="margin-bottom:.2rem;"><b>What to check:</b></p>
+              <ul><% Array(review["what_to_check"]).each do |item| %><li><%= item %></li><% end %></ul>
+            <% end %>
+          </div>
+        <% end %>
+
+        <% if example.status == "error" %>
+          <div class="ca-alert alert"><%= example.error_message %></div>
+        <% else %>
+          <h4>The values that differ (first scenario, #<%= example.seq %>)</h4>
+          <div class="fa-scroll">
+            <table class="fa-table sd-diff">
+              <thead><tr><th>Check</th><th>Row</th><th>Column</th><th><%= sides[0] %></th><th><%= sides[1] %></th></tr></thead>
+              <tbody>
+                <% finding.differences.first(15).each do |diff| %>
+                  <% s = FiqAutomation::ScenarioExplainer::CHECK_SIDES.fetch(FiqAutomation::ScenarioExplainer.check_family(diff["check"]), sides) %>
+                  <tr>
+                    <td><%= FiqAutomation::ScenarioExplainer.check_label(diff["check"]) %></td>
+                    <td><%= diff["label"].presence || (diff["row"] == "TOTAL" ? "Totals" : "Row #{diff['row']}") %><% if diff["id"] %><div class="fa-hint">row id <%= diff["id"] %></div><% end %></td>
+                    <td><%= FiqAutomation::ScenarioExplainer.field_label(diff["field"]) %></td>
+                    <td><%= FiqAutomation::ScenarioExplainer.clean_value(diff["expected"]) %><% if s != sides %><div class="fa-hint"><%= s[0] %></div><% end %></td>
+                    <td class="fa-diff"><%= FiqAutomation::ScenarioExplainer.clean_value(diff["actual"]) %><% if s != sides %><div class="fa-hint"><%= s[1] %></div><% end %></td>
+                  </tr>
+                <% end %>
+              </tbody>
+            </table>
+          </div>
+          <% if finding.differences.size > 15 %><p class="fa-hint"><%= finding.differences.size - 15 %> more differences are in the Excel export (Diffs sheet).</p><% end %>
+        <% end %>
+
+        <h4>Steps to reproduce (scenario #<%= example.seq %>: <%= explainer.description(example) %>)</h4>
+        <ol class="sd-steps">
+          <% steps = review && Array(review["reproduce_steps"]).any? ? review["reproduce_steps"] : explainer.steps(example) %>
+          <% steps.each do |step| %><li><%= step %></li><% end %>
+        </ol>
+        <p>
+          <%= link_to "Open this screen in FIQ", explainer.fiq_url(example), target: "_blank", rel: "noopener", class: "ca-btn ca-btn-sm ca-btn-outline" %>
+          <% if example.screenshot_path.present? %>
+            <%= link_to "Screenshot", screenshot_fiq_automation_path(@run, combination_id: example.id), target: "_blank", rel: "noopener", class: "ca-btn ca-btn-sm ca-btn-outline" %>
+          <% end %>
+          <% if example.artifacts_path.present? %>
+            <span class="fa-hint">Screen captures, exports and screenshot: <code><%= example.artifacts_path %></code></span>
+          <% end %>
+        </p>
+      </div>
+    <% end %>
+  <% end %>
+
+  <%# ---- all scenarios ----------------------------------------------- %>
+  <div class="ca-card" id="scenarios">
+    <div class="sd-head">
+      <h2 style="margin:0;">Scenarios</h2>
+      <span class="fa-hint" id="sd-shown"></span>
+    </div>
+    <div class="sd-toolbar">
+      <label>Drug group
+        <select id="sd-f-group"><option value="">All groups</option><% Array(@run.groups).each do |g| %><option value="<%= g %>"><%= g %></option><% end %></select>
+      </label>
+      <label>Result
+        <select id="sd-f-result">
+          <option value="done">Run so far (hide not run yet)</option>
+          <option value="">Everything</option>
+          <option value="problem">Did not pass</option>
+          <option value="passed">Passed</option>
+          <option value="skipped">Skipped</option>
+          <option value="pending">Not run yet</option>
+        </select>
+      </label>
+      <label>Criterion
+        <select id="sd-f-strategy"><option value="">All criteria</option><% @run.strategies.each do |st| %><option value="<%= st %>"><%= FiqAutomation::STRATEGY_LABELS.fetch(st, st) %></option><% end %></select>
+      </label>
+      <label class="sd-grow">Search
+        <input type="search" id="sd-f-text" placeholder="Scenario, filter value, version name…">
+      </label>
+    </div>
+
+    <div class="fa-scroll" style="margin-top:1rem;">
+      <table class="fa-table sd-scenarios">
+        <thead>
+          <tr>
+            <th>#</th><th>Scenario</th><% if Array(@run.groups).size > 1 %><th>Drug group</th><% end %><th>Criterion</th><th>Filters</th><th>Result</th>
+            <% FiqAutomation::ScenarioExplainer::CHECK_ORDER.each do |check| %><th class="sd-check-col"><%= FiqAutomation::ScenarioExplainer::CHECK_LABELS[check] %></th><% end %>
+            <th>Saved version</th><th>Rows</th><th>Time</th>
+          </tr>
+        </thead>
+        <tbody>
+          <% @combinations.each do |c| %>
+            <% checks = c.checks || {} %>
+            <tr id="scenario-<%= c.seq %>" class="sd-srow <%= 'sd-row-fail' if %w[failed error].include?(bucket.call(c)) %>" data-group="<%= c.group %>" data-strategy="<%= c.strategy %>" data-result="<%= bucket.call(c) %>">
+              <td><%= c.seq %></td>
+              <td>
+                <b><%= explainer.description(c) %></b>
+                <div class="fa-hint"><%= c.tier %></div>
+                <% unless c.pending? %>
+                  <details class="sd-details">
+                    <summary>Details and steps</summary>
+                    <% explainer.failure_sentences(c).each do |sentence| %><p class="fa-diff"><%= sentence %></p><% end %>
+                    <% if c.error_message.present? %><p class="<%= c.status == "not_applicable" ? "fa-hint" : "fa-diff" %>"><%= c.error_message %></p><% end %>
+                    <ol class="sd-steps"><% explainer.steps(c).each do |step| %><li><%= step %></li><% end %></ol>
+                    <% if Array(c.diffs).any? %>
+                      <table class="fa-table sd-diff">
+                        <thead><tr><th>Check</th><th>Row</th><th>Column</th><th>Expected</th><th>Actual</th></tr></thead>
+                        <tbody>
+                          <% Array(c.diffs).first(20).each do |diff| %>
+                            <tr class="<%= 'sd-warn' if diff['warning'] %>">
+                              <td><%= FiqAutomation::ScenarioExplainer.check_label(diff["check"]) %><%= " (warning)" if diff["warning"] %></td>
+                              <td><%= diff["label"].presence || diff["row"] %></td>
+                              <td><%= FiqAutomation::ScenarioExplainer.field_label(diff["field"]) %></td>
+                              <td><%= FiqAutomation::ScenarioExplainer.clean_value(diff["expected"]) %></td>
+                              <td><%= FiqAutomation::ScenarioExplainer.clean_value(diff["actual"]) %></td>
+                            </tr>
+                          <% end %>
+                        </tbody>
+                      </table>
+                    <% end %>
+                    <p><%= link_to "Open in FIQ", explainer.fiq_url(c), target: "_blank", rel: "noopener" %><% if c.artifacts_path.present? %> · <code><%= c.artifacts_path %></code><% end %></p>
+                  </details>
+                <% end %>
+              </td>
+              <% if Array(@run.groups).size > 1 %><td><%= c.group %></td><% end %>
+              <td><%= FiqAutomation::STRATEGY_LABELS.fetch(c.strategy, c.strategy) %></td>
+              <% ft = explainer.filters_text(c) %>
+              <td class="fa-filters sd-ft" title="<%= ft %>"><%= ft.truncate(70) %></td>
+              <td><span class="fa-status sd-st-<%= c.status %>"><%= FiqAutomationCombination::STATUS_LABELS.fetch(c.status, c.status) %></span></td>
+              <% FiqAutomation::ScenarioExplainer::CHECK_ORDER.each do |check| %>
+                <% results = checks.select { |name, r| r.is_a?(Hash) && r.key?("passed") && FiqAutomation::ScenarioExplainer.check_family(name) == check } %>
+                <td class="sd-check-col">
+                  <% if results.empty? %><span class="sd-na" title="Not run in this scenario">—</span>
+                  <% elsif results.values.all? { |r| r["passed"] } %><span class="sd-ok" title="Passed">✓</span>
+                  <% else %><span class="sd-x" title="Failed">✗</span><% end %>
+                </td>
+              <% end %>
+              <td><% if c.fiq_version_name.present? %><code><%= c.fiq_version_name %></code><div class="fa-hint"><%= (c.checks || {})["version_deleted"] ? "deleted" : "kept in FIQ" %></div><% else %>—<% end %></td>
+              <td><%= c.row_count %></td>
+              <td><%= c.duration_ms ? "#{(c.duration_ms / 1000.0).round}s" : "" %></td>
+            </tr>
+          <% end %>
+        </tbody>
+      </table>
+      <p class="sd-empty" id="sd-empty" hidden>No scenario matches these filters.</p>
+    </div>
+    <script>
+      (function () {
+        var g = document.getElementById("sd-f-group"), r = document.getElementById("sd-f-result"),
+            st = document.getElementById("sd-f-strategy"), t = document.getElementById("sd-f-text");
+        var rows = Array.prototype.slice.call(document.querySelectorAll("tr.sd-srow"));
+        function apply() {
+          var shown = 0, q = t.value.toLowerCase();
+          rows.forEach(function (row) {
+            var res = row.dataset.result;
+            var ok = (!g.value || row.dataset.group === g.value) && (!st.value || row.dataset.strategy === st.value) &&
+              (!r.value || (r.value === "done" ? res !== "pending" : r.value === "problem" ? (res === "failed" || res === "error") : res === r.value)) &&
+              (!q || row.textContent.toLowerCase().indexOf(q) !== -1);
+            row.hidden = !ok; if (ok) shown++;
+          });
+          document.getElementById("sd-shown").textContent = "Showing " + shown + " of " + rows.length;
+          document.getElementById("sd-empty").hidden = shown > 0;
+        }
+        [g, r, st].forEach(function (el) { el.addEventListener("change", apply); });
+        t.addEventListener("input", apply);
+        document.querySelectorAll("[data-pick-group]").forEach(function (button) {
+          button.addEventListener("click", function () { g.value = button.dataset.pickGroup; r.value = ""; apply(); document.getElementById("scenarios").scrollIntoView({ behavior: "smooth" }); });
+        });
+        document.querySelectorAll("[data-pick-strategy]").forEach(function (link) {
+          link.addEventListener("click", function () { st.value = link.dataset.pickStrategy; apply(); });
+        });
+        document.querySelectorAll("[data-show-row]").forEach(function (link) {
+          link.addEventListener("click", function () {
+            var row = document.querySelector(link.getAttribute("href"));
+            if (row && row.hidden) { g.value = ""; st.value = ""; r.value = ""; t.value = ""; apply(); }
+            if (row) { var d = row.querySelector("details"); if (d) d.open = true; }
+          });
+        });
+        <% if params[:strategy].present? %>st.value = <%= raw params[:strategy].to_json %>;<% end %>
+        <% if params[:status].present? %>r.value = "";<% end %>
+        apply();
+      })();
+    </script>
+    <% if @run.cleanup_versions && !@run.dry_run %>
+      <p class="fa-hint">This run deleted each version it saved (named <code>OZ-<%= @run.id %>-…</code>) after checking it.</p>
+    <% end %>
+  </div>
+</div>

@@ -1,0 +1,101 @@
+<%# Run page styles. Colours come from the .fa-page tokens (_styles), so each
+    pair of text and background stays readable in both themes. %>
+<style>
+  /* header */
+  .sd-hero-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; flex-wrap: wrap; }
+  .fa-page .sd-eyebrow { font-size: .75rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--fa-accent); }
+  .sd-hero h1 { display: flex; align-items: center; gap: .6rem; margin: .1rem 0 0; }
+  .sd-hero h1 .ca-chip { font-size: .8rem; }
+  .sd-meta { display: flex; flex-wrap: wrap; gap: .4rem .5rem; margin-top: .9rem; }
+  .fa-page .sd-meta span { background: var(--fa-surface-2); color: var(--fa-text); border: 1px solid var(--fa-line); border-radius: 999px; padding: .25rem .75rem; font-size: .84rem; }
+  .fa-page .sd-meta b { color: var(--fa-muted); font-weight: 600; margin-right: .25rem; }
+
+  /* progress bars and legend */
+  .fa-page .sd-progress, .fa-page .sd-mini { display: flex; height: .8rem; border-radius: 999px; overflow: hidden; background: var(--fa-surface-3); margin-top: 1rem; }
+  .fa-page .sd-mini { height: .45rem; margin: .45rem 0 .35rem; }
+  .fa-page .sd-p-passed { background: var(--fa-pass); } .fa-page .sd-p-failed { background: var(--fa-warn); } .fa-page .sd-p-error { background: var(--fa-fail); }
+  .fa-page .sd-p-skipped { background: var(--fa-neutral); } .fa-page .sd-p-pending { background: var(--fa-surface-3); box-shadow: inset 0 0 0 1px var(--fa-line-strong); }
+  .sd-legend { display: flex; flex-wrap: wrap; gap: .3rem 1.1rem; margin-top: .55rem; font-size: .88rem; align-items: center; }
+  .fa-page .sd-legend span { color: var(--fa-text); }
+  .sd-dot { display: inline-block; width: .7rem; height: .7rem; border-radius: 50%; margin-right: .35rem; vertical-align: -1px; }
+  .fa-page .sd-legend .sd-legend-total { margin-left: auto; color: var(--fa-muted); }
+
+  /* section menu */
+  .fa-page .sd-nav { position: sticky; top: 0; z-index: 5; display: flex; gap: .3rem; flex-wrap: wrap; padding: .45rem; margin-bottom: 1rem; background: var(--fa-surface); border: 1px solid var(--fa-line); border-radius: 12px; box-shadow: var(--fa-shadow); }
+  .fa-page .sd-nav a { padding: .4rem .85rem; border-radius: 999px; text-decoration: none; color: var(--fa-text); font-weight: 600; font-size: .9rem; }
+  .fa-page .sd-nav a:hover { background: var(--fa-accent-soft); color: var(--fa-accent-soft-text); }
+  .fa-page .sd-nav a b { background: var(--fa-surface-3); color: var(--fa-text); border-radius: 999px; padding: 0 .45rem; margin-left: .3rem; font-size: .75rem; }
+
+  /* verdict */
+  .fa-page .sd-verdict { border-radius: 14px; padding: 1.1rem 1.3rem; margin: 0 0 1.25rem; border: 2px solid; }
+  .fa-page .sd-verdict-pass { background: var(--fa-pass-soft); border-color: var(--fa-pass); }
+  .fa-page .sd-verdict-fail { background: var(--fa-fail-soft); border-color: var(--fa-fail); }
+  .fa-page .sd-verdict-dry { background: var(--fa-neutral-soft); border-color: var(--fa-neutral); }
+  .fa-page .sd-verdict-main { font-size: 1.3rem; font-weight: 800; color: var(--fa-text); }
+  .fa-page .sd-verdict-sub { margin-top: .35rem; color: var(--fa-text-2); }
+  .fa-page .sd-verdict-sub a { font-weight: 700; }
+
+  /* drug group cards */
+  .sd-groups { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: .7rem; margin-top: .8rem; }
+  .fa-page .sd-group { text-align: left; border: 1px solid var(--fa-line); border-left: 6px solid var(--fa-neutral); border-radius: 10px; padding: .7rem .85rem; background: var(--fa-surface-2); color: var(--fa-text); cursor: pointer; font: inherit; }
+  .fa-page .sd-group:hover { border-color: var(--fa-accent); border-left-width: 6px; }
+  .fa-page .sd-group-pass { border-left-color: var(--fa-pass); } .fa-page .sd-group-fail { border-left-color: var(--fa-fail); } .fa-page .sd-group-wait { border-left-color: var(--fa-neutral); }
+  .fa-page .sd-group-name { display: block; font-weight: 800; color: var(--fa-text); }
+  .fa-page .sd-group-state { display: block; font-size: .82rem; font-weight: 700; margin-top: .1rem; }
+  .fa-page .sd-group-pass .sd-group-state { color: var(--fa-pass-text); } .fa-page .sd-group-fail .sd-group-state { color: var(--fa-fail-text); } .fa-page .sd-group-wait .sd-group-state { color: var(--fa-muted); }
+  html:not([data-theme="og"]) .fa-page .sd-group-pass .sd-group-state { color: var(--fa-pass); }
+  html:not([data-theme="og"]) .fa-page .sd-group-fail .sd-group-state { color: var(--fa-fail); }
+  .fa-page .sd-group-counts { display: block; font-size: .78rem; color: var(--fa-muted); }
+
+  /* criterion x check matrix */
+  .sd-matrix td, .sd-matrix th { text-align: center !important; }
+  .sd-matrix td:first-child, .sd-matrix th:first-child { text-align: left !important; }
+  .fa-page .sd-pass-cell { color: var(--fa-pass-text); font-weight: 800; }
+  html:not([data-theme="og"]) .fa-page .sd-pass-cell { color: var(--fa-pass); }
+  .fa-page .sd-fail-cell { background: var(--fa-fail-soft) !important; color: var(--fa-fail-text) !important; font-weight: 800; }
+
+  /* problem cards */
+  .fa-page .sd-section { margin: 1.6rem 0 .3rem; color: var(--fa-text); }
+  .sd-head { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; }
+  .fa-page .sd-finding { border-left: 6px solid var(--fa-neutral); }
+  .fa-page .sd-sev-high { border-left-color: var(--fa-fail); } .fa-page .sd-sev-medium { border-left-color: var(--fa-warn); }
+  .fa-page .sd-sev { font-size: .78rem; font-weight: 800; padding: .2rem .65rem; border-radius: 999px; border: 1px solid var(--fa-neutral); background: var(--fa-neutral-soft); color: var(--fa-neutral-text); white-space: nowrap; }
+  .fa-page .sd-sev-high .sd-sev { background: var(--fa-fail-soft); color: var(--fa-fail-text); border-color: var(--fa-fail); }
+  .fa-page .sd-sev-medium .sd-sev { background: var(--fa-warn-soft); color: var(--fa-warn-text); border-color: var(--fa-warn); }
+  .sd-chips { margin: .8rem 0; line-height: 2; }
+  .fa-page .sd-chip { display: inline-block; margin: 0 .15rem; padding: .05rem .55rem; border-radius: 999px; background: var(--fa-accent-soft); color: var(--fa-accent-soft-text); border: 1px solid var(--fa-accent); font-size: .8rem; text-decoration: none; line-height: 1.6; }
+  .fa-page .sd-chip:hover { background: var(--fa-accent); color: var(--fa-accent-text); }
+  .sd-more { display: inline; }
+  .fa-page .sd-more summary { display: inline; cursor: pointer; color: var(--fa-accent); font-weight: 700; font-size: .82rem; margin-left: .3rem; }
+  .fa-page .sd-ai { background: var(--fa-info-soft); color: var(--fa-text); border: 1px solid var(--fa-info); border-radius: 10px; padding: .7rem .95rem; margin: .7rem 0; }
+  .fa-page .sd-ai p, .fa-page .sd-ai li { color: var(--fa-text); }
+  .fa-page .sd-ai-tag { font-size: .72rem; font-weight: 800; color: var(--fa-info-text); text-transform: uppercase; letter-spacing: .05em; }
+  .fa-page .sd-ai-overview { background: var(--fa-info-soft); color: var(--fa-text); border: 1px solid var(--fa-info); border-radius: 10px; padding: .85rem 1rem; font-size: 1rem; }
+  .sd-steps { margin: .3rem 0 .8rem 1.2rem; } .sd-steps li { margin-bottom: .3rem; line-height: 1.45; }
+  .fa-page .sd-details summary { cursor: pointer; color: var(--fa-accent); font-weight: 700; margin-top: .35rem; }
+  .fa-page .sd-pre { white-space: pre-wrap; font-size: .76rem; max-height: 360px; overflow: auto; background: var(--fa-surface-2); color: var(--fa-text); border: 1px solid var(--fa-line); padding: .6rem; border-radius: 8px; }
+
+  /* scenario list */
+  .sd-toolbar { display: flex; flex-wrap: wrap; gap: .7rem; margin: 1rem 0 .5rem; align-items: end; }
+  .fa-page .sd-toolbar label { display: flex; flex-direction: column; font-size: .78rem; font-weight: 700; color: var(--fa-muted); gap: .25rem; }
+  .sd-toolbar select, .sd-toolbar input { padding: .5rem .6rem; border-radius: 8px; font-size: .9rem; }
+  .sd-grow { flex: 1 1 220px; }
+  .fa-page .sd-empty { text-align: center; color: var(--fa-muted); padding: 1.5rem; }
+  .sd-scenarios td { font-size: .84rem; }
+  .sd-check-col { text-align: center !important; max-width: 7rem; }
+  .fa-page .sd-ok { color: var(--fa-pass); font-weight: 900; font-size: 1.15rem; }
+  .fa-page .sd-x { color: var(--fa-fail); font-weight: 900; font-size: 1.15rem; }
+  .fa-page .sd-na { color: var(--fa-muted); }
+  .fa-page .sd-row-fail td { background: var(--fa-fail-soft); }
+  .fa-page .sd-row-fail td:first-child { box-shadow: inset 4px 0 0 var(--fa-fail); }
+  .fa-page .sd-warn td { color: var(--fa-warn-text); }
+  .fa-page .sd-ft { max-width: 220px; font-size: .8rem !important; color: var(--fa-muted); }
+
+  /* result badges */
+  .fa-page .sd-st-passed { background: var(--fa-pass-soft); color: var(--fa-pass-text); border: 1px solid var(--fa-pass); }
+  .fa-page .sd-st-pending, .fa-page .sd-st-skipped_empty, .fa-page .sd-st-not_applicable { background: var(--fa-neutral-soft); color: var(--fa-neutral-text); border: 1px solid var(--fa-neutral); }
+  .fa-page .sd-st-export_mismatch, .fa-page .sd-st-version_mismatch, .fa-page .sd-st-expectation_failed, .fa-page .sd-st-filter_mismatch, .fa-page .sd-st-totals_mismatch { background: var(--fa-warn-soft); color: var(--fa-warn-text); border: 1px solid var(--fa-warn); }
+  .fa-page .sd-st-error, .fa-page .sd-st-duplicate_name { background: var(--fa-fail-soft); color: var(--fa-fail-text); border: 1px solid var(--fa-fail); }
+</style>
+<style>.fa-page .fa-table code { white-space: nowrap; }</style>
+<style>.fa-page [id] { scroll-margin-top: 72px; }</style>

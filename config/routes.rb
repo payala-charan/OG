@@ -169,10 +169,20 @@ Rails.application.routes.draw do
     end
   end
 
+  resources :cost_analytics_comparisons, only: [:index, :create, :show] do
+    member do
+      get :download
+    end
+  end
+
   resources :fiq_automations, only: [:index, :create, :show] do
+    collection do
+      get :groups
+    end
     member do
       post :stop
       post :resume
+      post :review
       get :export
       get "screenshot/:combination_id", action: :screenshot, as: :screenshot
     end

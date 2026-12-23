@@ -1,0 +1,90 @@
+<div class="ca-wrap">
+  <%= render "cost_analytics_details/styles" %>
+
+  <div class="ca-hero">
+    <h1>Cost Analytics Comparison #<%= @run.id %></h1>
+    <p>
+      Team <%= @run.team_id %> · Started <%= @run.created_at.strftime("%b %-d, %Y %H:%M") %>
+      <% %w[staging production].each do |environment| %>
+        <% quarters = @run.side_quarters(environment).compact %>
+        <% if quarters.any? %>
+          · <%= environment.capitalize %>: <%= quarters.join(" vs ") %>, <%= @run.groups_for(environment).size %> groups
+        <% end %>
+      <% end %>
+    </p>
+    <p style="margin-top:.6rem;">
+      <span class="ca-chip ca-chip-<%= @run.status %>"><%= @run.status %></span>
+      <span><%= @run.progress_message %></span>
+    </p>
+    <p style="margin-top:.6rem;"><%= link_to "Back to Cost Analytics Comparison", cost_analytics_comparisons_path, class: "ca-link" %></p>
+  </div>
+
+  <% if @run.error_message.present? %>
+    <div class="ca-alert alert"><%= @run.error_message %></div>
+  <% end %>
+
+  <% unless @run.finished? %>
+    <div class="ca-alert warn">This page refreshes every few seconds until the comparison finishes.</div>
+    <script>setTimeout(function () { window.location.reload(); }, 3000);</script>
+  <% end %>
+
+  <% if @run.completed? %>
+    <% if @run.summary["quarters_match"] == false %>
+      <div class="ca-alert warn">Staging and production showed different quarters, so some cells differ because of the quarter, not the data.</div>
+    <% end %>
+
+    <div class="ca-card">
+      <h2 style="margin-top:0;">Summary</h2>
+      <div class="ca-stats">
+        <div class="ca-stat ca-match"><span>Matching cells</span><b><%= number_with_delimiter(@run.matched_cells) %></b></div>
+        <div class="ca-stat ca-mismatch"><span>Mismatching</span><b><%= number_with_delimiter(@run.mismatched_cells) %></b></div>
+        <div class="ca-stat ca-missing"><span>Only in staging</span><b><%= number_with_delimiter(@run.staging_only_cells) %></b></div>
+        <div class="ca-stat ca-missing"><span>Only in production</span><b><%= number_with_delimiter(@run.production_only_cells) %></b></div>
+        <div class="ca-stat"><span>Cells compared</span><b><%= number_with_delimiter(@run.total_cells) %></b></div>
+      </div>
+      <p class="ca-note" style="margin-top:.8rem;"><%= @run.total_groups %> generic groups · <%= @run.total_rows %> rows · <%= @run.aligned_percent %>% of cells match exactly as displayed.</p>
+      <% if @run.file_path %>
+        <p style="margin-top:.8rem;"><%= link_to "Download Excel comparison", download_cost_analytics_comparison_path(@run), class: "ca-btn", data: { turbo: false } %></p>
+      <% end %>
+    </div>
+
+    <% differences = @run.differences %>
+    <% limit = CostAnalyticsComparisonsController::SHOWN_DIFFERENCES %>
+    <div class="ca-card">
+      <h2 style="margin-top:0;">Differences</h2>
+      <% if differences.empty? %>
+        <p class="cad-status cad-status-pass" style="padding:.8rem 1rem; border-radius:10px;">Every compared cell matches between staging and production.</p>
+      <% else %>
+        <p class="ca-note">
+          Showing <%= [ differences.size, limit ].min %> of <%= differences.size %>.
+          <% if differences.size > limit %>The Excel file has all of them.<% end %>
+        </p>
+        <div class="cad-scroll" style="margin-top:.8rem;">
+          <table class="cad-table">
+            <thead>
+              <tr><th>Generic group</th><th>Table</th><th>Row</th><th>Column</th><th>Staging</th><th>Production</th><th>Difference</th><th>Status</th></tr>
+            </thead>
+            <tbody>
+              <% differences.first(limit).each do |difference| %>
+                <tr>
+                  <td><%= difference["group"] %></td>
+                  <td><%= difference["table"] %></td>
+                  <td><%= difference["row"] %></td>
+                  <td><%= difference["column"] %></td>
+                  <td><%= difference["staging"].presence || "—" %></td>
+                  <td><%= difference["production"].presence || "—" %></td>
+                  <td><%= difference["difference"].nil? ? "—" : number_with_delimiter(difference["difference"]) %></td>
+                  <td>
+                    <span class="cad-status <%= difference["status"] == "MISMATCH" ? "cad-status-mismatch" : "cad-status-missing" %>">
+                      <%= { "MISMATCH" => "Mismatch", "STAGING_ONLY" => "Only in staging", "PRODUCTION_ONLY" => "Only in production" }.fetch(difference["status"], difference["status"]) %>
+                    </span>
+                  </td>
+                </tr>
+              <% end %>
+            </tbody>
+          </table>
+        </div>
+      <% end %>
+    </div>
+  <% end %>
+</div>
