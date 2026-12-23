@@ -47,8 +47,16 @@ module FiqAutomation
   FILTERED_BULK_PERCENT = 60
   SECOND_BULK_PERCENT = 80
   LIVE_BULK_BEFORE_VERSION = 55
+  # A live row edit, with no bulk %, before the version is opened by its address.
+  LIVE_ROW_EDIT_BEFORE_VERSION = 65
   ROW_EDIT_PERCENT = 40
   VERSION_EDIT_PERCENT = 30
+  # Another tab's live work under an open, out-of-date tab (FIQ #3699 item 5).
+  OTHER_TAB_BULK_PERCENT = 50
+  OTHER_TAB_EDIT_PERCENT = 90
+  # The other tab's second row edit, and the edit the out-of-date tab then tries.
+  OTHER_TAB_SECOND_EDIT_PERCENT = 80
+  STALE_TAB_EDIT_PERCENT = 70
 
   ALLOWED_HOSTS = %w[localhost 127.0.0.1].freeze
   ALLOWED_PORT = 3000

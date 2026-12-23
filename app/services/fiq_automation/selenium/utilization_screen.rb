@@ -342,6 +342,25 @@ module FiqAutomation
         "#{@base_url}/utilization_reports?#{{ group: group, quarter: quarter_id, strategy: strategy }.compact_blank.to_query}"
       end
 
+      # The View Saved list as rendered (read from the page, not opened):
+      # { "heading" => "Quarter 3 2026 versions",
+      #   "versions" => [{ "name" => ..., "history_id" => "9", "quarter" => "12" }] }
+      SAVED_LIST_SCRIPT = <<~'JS'
+        const norm = (value) => (value || '').replace(/\s+/g, ' ').trim();
+        const list = document.getElementById('savedetailsdropdown');
+        if (!list) return { heading: null, versions: [] };
+        const heading = list.querySelector('.uc-saved-versions-heading');
+        const versions = [...list.querySelectorAll('.uc-saved-version-row a.saved-version-link')].map((link) => {
+          const url = new URL(link.href, window.location.origin);
+          return { name: norm(link.textContent), history_id: url.searchParams.get('history_id'), quarter: url.searchParams.get('quarter') };
+        });
+        return { heading: heading ? norm(heading.textContent) : null, versions };
+      JS
+
+      def saved_versions_list
+        @driver.execute_script(SAVED_LIST_SCRIPT) || { "heading" => nil, "versions" => [] }
+      end
+
       # [{ "name" => "Quarter 3 2026", "id" => "123", "active" => true }, ...]
       def quarter_options
         Array(@driver.execute_script(QUARTERS_SCRIPT))
@@ -401,6 +420,19 @@ module FiqAutomation
 
       # Step 7: Save Version. Returns the redirect URL, flash text, version name
       # and history id. A refused name comes back with a flash and no history id.
+      # Runs the block in a second tab of the same browser (same sign-in), then
+      # closes it and comes back to this tab without reloading it.
+      def in_new_tab
+        original = @driver.window_handle
+        @driver.switch_to.new_window(:tab)
+        yield
+      ensure
+        if original
+          @driver.close if @driver.window_handle != original
+          @driver.switch_to.window(original)
+        end
+      end
+
       def save_version(name:, version_name:)
         click(find_element(css: "#save-version-btn", what: "the Save Version button"))
         open_save_dropdown
@@ -425,13 +457,35 @@ module FiqAutomation
 
       # Step 8: open the saved version with the same filters.
       def open_saved(group:, quarter_id:, strategy:, filters:, version_name:, history_id:)
-        query = { group: group, quarter: quarter_id, version_name: version_name, history_id: history_id, strategy: strategy }.compact_blank
-        array_query = FiqAutomation::FILTER_KEYS.to_h { |key| [ CHECKBOX_NAMES.fetch(key).delete_suffix("[]"), Array(filters[key]) ] }
-                                                .reject { |_name, values| values.empty? }
-        url = "#{@base_url}/utilization_reports?#{Rack::Utils.build_nested_query(query.merge(array_query))}"
+        url = saved_url(group:, quarter_id:, strategy:, filters:, version_name:, history_id:)
         navigate(url)
         wait_ready("The saved version #{version_name} did not finish loading.")
         url
+      end
+
+      # Opens a saved version by its address, as a pasted link, a bookmark or a
+      # reload does. With an unsaved live bulk % FIQ shows its "unsaved work"
+      # page instead (#3699 item 6). Returns which page opened and its text.
+      def open_saved_by_address(group:, quarter_id:, strategy:, filters:, version_name:, history_id:)
+        navigate(saved_url(group:, quarter_id:, strategy:, filters:, version_name:, history_id:))
+        begin
+          wait(timeout: @wait_seconds) { pending_page? || script_true?(READY_SCRIPT) }
+        rescue ::Selenium::WebDriver::Error::TimeoutError
+          raise ScreenError, "The saved version #{version_name} neither opened nor asked about the live work."
+        end
+        text = @driver.execute_script("return document.body ? document.body.innerText : ''").to_s
+        { "page" => pending_page? ? "pending" : "version", "text" => text.squish }
+      end
+
+      def saved_url(group:, quarter_id:, strategy:, filters:, version_name:, history_id:)
+        query = { group: group, quarter: quarter_id, version_name: version_name, history_id: history_id, strategy: strategy }.compact_blank
+        array_query = FiqAutomation::FILTER_KEYS.to_h { |key| [ CHECKBOX_NAMES.fetch(key).delete_suffix("[]"), Array(filters[key]) ] }
+                                                .reject { |_name, values| values.empty? }
+        "#{@base_url}/utilization_reports?#{Rack::Utils.build_nested_query(query.merge(array_query))}"
+      end
+
+      def pending_page?
+        script_true?("return document.readyState === 'complete' && !!document.getElementById('uc-live-work-pending');")
       end
 
       # The criterion, unless the screen already shows it (a card that is
@@ -498,6 +552,27 @@ module FiqAutomation
 
         wait_edit_settled(target["id"])
         { "id" => target["id"], "product" => chosen, "percent" => percent }.compact
+      end
+
+      # A row edit FIQ should refuse (an out-of-date tab): the page reloads
+      # instead of answering. Returns whether it reloaded and the flash after it.
+      # The row is the given one when it is on this page, else the first editable row.
+      def edit_row_expecting_reload(row_id:, percent:)
+        target = @driver.execute_script(EDIT_TARGET_SCRIPT, row_id.to_s, false) ||
+                 @driver.execute_script(EDIT_TARGET_SCRIPT, nil, false)
+        raise NothingToEdit, "No row has a preferred product to edit on this page." if target.nil?
+
+        mark_page
+        problem = @driver.execute_script(EDIT_SCRIPT, target["id"], percent, nil)
+        raise ScreenError, problem if problem
+
+        begin
+          wait_replaced(timeout: @wait_seconds)
+        rescue ::Selenium::WebDriver::Error::TimeoutError
+          return { "reloaded" => false, "flash" => nil }
+        end
+        wait_ready("FIQ did not finish reloading after the refused row edit.")
+        { "reloaded" => true, "flash" => @driver.execute_script(FLASH_SCRIPT)["flash"].presence }
       end
 
       # The first page holds no row to edit: open pages 2, 3 ... until one does.

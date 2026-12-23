@@ -9,6 +9,7 @@ class User < ApplicationRecord
   has_many :margin_report_validation_runs, dependent: :destroy
   has_many :cost_analytics_validation_runs, dependent: :destroy
   has_many :cost_analytics_detail_runs, dependent: :destroy
+  has_many :cost_analytics_comparison_runs, dependent: :destroy
   has_many :fiq_automation_runs, dependent: :nullify
   validates :email, presence: true, uniqueness: true
   validates :password, presence: true, length: { minimum: 6 }, if: :password

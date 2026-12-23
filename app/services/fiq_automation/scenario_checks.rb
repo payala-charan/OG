@@ -170,6 +170,81 @@ module FiqAutomation
       build(name, compared, diffs, [])
     end
 
+    # Save Version from a tab whose live work changed in another tab must save
+    # nothing and say why (FIQ #3699 item 5). `saved` is the screen's answer.
+    def save_refused(name, saved:)
+      diffs = []
+      if saved["history_id"].present?
+        diffs << diff(name, nil, "version", "no version saved", "version #{saved['history_id']} saved")
+      end
+      unless saved["flash"].to_s.match?(STALE_SAVE_MESSAGE)
+        diffs << diff(name, nil, "message", "Your live work changed in another tab or window ...", saved["flash"].inspect)
+      end
+      build(name, 1, diffs, [])
+    end
+
+    STALE_SAVE_MESSAGE = /changed in another tab or window/i
+
+    # A row edit from an out-of-date tab: FIQ writes nothing, reloads the page
+    # and says why.
+    def change_refused(name, outcome:)
+      diffs = []
+      unless outcome["reloaded"]
+        diffs << diff(name, nil, "reload", "the page reloads, the edit not made", "the edit was accepted")
+      end
+      unless outcome["flash"].to_s.match?(STALE_CHANGE_MESSAGE)
+        diffs << diff(name, nil, "message", "... so this change was not made ...", outcome["flash"].inspect)
+      end
+      build(name, 1, diffs, [])
+    end
+
+    STALE_CHANGE_MESSAGE = /changed in another tab or window, so this change was not made/i
+
+    # A saved version opened with no strategy in its address shows the button
+    # it was saved on.
+    def version_strategy(name, expected:, shown:)
+      diffs = []
+      diffs << diff(name, nil, "strategy", expected, shown.inspect) unless shown.to_s == expected.to_s
+      build(name, 1, diffs, [])
+    end
+
+    # A saved version opened by its address while the live screen has unsaved
+    # work (a bulk %, row edits): FIQ shows its "unsaved work" page and names it.
+    def live_work_pending(name, outcome:, expect_text:)
+      diffs = []
+      if outcome["page"] != "pending"
+        diffs << diff(name, nil, "page", "the unsaved-work page", "the saved version opened")
+      elsif !outcome["text"].to_s.include?(expect_text)
+        diffs << diff(name, nil, "message", "names #{expect_text}", outcome["text"].to_s.first(200))
+      end
+      build(name, 1, diffs, [])
+    end
+
+    # View Saved on one quarter (FIQ #3801): the heading names the quarter,
+    # every listed version opens on that quarter, and the version this scenario
+    # saved is listed (its own quarter) or not (another quarter).
+    def saved_list_by_quarter(name, list:, quarter_name:, quarter_id:, version:, listed:)
+      diffs = []
+      expected_heading = "#{quarter_name.to_s.squish} versions"
+      heading = list["heading"].to_s.squish
+      diffs << diff(name, nil, "heading", expected_heading, heading.presence || "no heading") unless heading.casecmp?(expected_heading)
+
+      versions = Array(list["versions"])
+      found = versions.any? { |row| row["history_id"].to_s == version["history_id"].to_s }
+      if listed && !found
+        diffs << diff(name, nil, "listed", "#{version['version_name']} listed", "not listed")
+      elsif !listed && found
+        diffs << diff(name, nil, "listed", "#{version['version_name']} not listed", "listed")
+      end
+
+      versions.each do |row|
+        next if row["quarter"].to_s == quarter_id.to_s
+
+        diffs << diff(name, nil, "quarter", "#{row['name']} opens on quarter #{quarter_id}", "quarter #{row['quarter'].inspect}")
+      end
+      build(name, [ versions.size, 1 ].max, diffs, [])
+    end
+
     private
 
     def compare_row(name, position, row, export_row, diffs, warnings)

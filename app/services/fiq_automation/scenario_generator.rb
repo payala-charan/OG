@@ -19,7 +19,8 @@ module FiqAutomation
   # FOCUSED scenarios follow: sequences that have broken before and that a
   # pairwise row can not express (edit under a filter then clear it, bulk after
   # an edit, reset row edits, criteria switch on a saved version, edit and
-  # resave a version, open a version over live bulk work).
+  # resave a version, open a version over live bulk work, a save from an
+  # out-of-date tab, View Saved listing only the screen's quarter).
   #
   # Filter values come from the anchor: the hospital, department, payer and
   # product of the most common line in the group, so the four-filter scenario
@@ -48,6 +49,8 @@ module FiqAutomation
       version_strategy_switch
       version_edit_resave
       open_version_over_live_bulk
+      save_from_stale_tab
+      saved_list_by_quarter
     ].freeze
 
     Entry = Struct.new(:tier, :filters, :filter_count, :strategy, :scenario, keyword_init: true)
@@ -167,7 +170,15 @@ module FiqAutomation
       when "version_edit_resave"
         [ "product", { "version_edit_percent" => FiqAutomation::VERSION_EDIT_PERCENT } ]
       when "open_version_over_live_bulk"
-        [ "none", { "live_bulk_percent" => FiqAutomation::LIVE_BULK_BEFORE_VERSION } ]
+        [ "none", { "live_bulk_percent" => FiqAutomation::LIVE_BULK_BEFORE_VERSION,
+                    "live_row_edit_percent" => FiqAutomation::LIVE_ROW_EDIT_BEFORE_VERSION } ]
+      when "save_from_stale_tab"
+        [ "none", { "other_tab_bulk_percent" => FiqAutomation::OTHER_TAB_BULK_PERCENT,
+                    "other_tab_edit_percent" => FiqAutomation::OTHER_TAB_EDIT_PERCENT,
+                    "other_tab_second_edit_percent" => FiqAutomation::OTHER_TAB_SECOND_EDIT_PERCENT,
+                    "stale_tab_edit_percent" => FiqAutomation::STALE_TAB_EDIT_PERCENT } ]
+      when "saved_list_by_quarter"
+        [ "none", {} ]
       end
     end
 

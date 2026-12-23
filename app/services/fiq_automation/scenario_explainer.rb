@@ -46,7 +46,9 @@ module FiqAutomation
       "reset_row_edits" => "Bulk %, edit one row, then Reset row edits",
       "version_strategy_switch" => "Save a version, then switch its conversion criterion",
       "version_edit_resave" => "Edit a row on a saved version and Resave it",
-      "open_version_over_live_bulk" => "Open a saved version while the live screen has a bulk %, then go back to live"
+      "open_version_over_live_bulk" => "Open a saved version while the live screen has a bulk %: by its address it asks first; from the list, Discard, then back to live",
+      "save_from_stale_tab" => "Save Version and a row edit from a tab another tab changed: both refused, then saved after a reload",
+      "saved_list_by_quarter" => "View Saved lists only the screen's quarter, under a quarter heading"
     }.freeze
 
     FILTER_NAMES = { "hospitals" => "Hospital", "departments" => "Administration department", "payors" => "Payer", "products" => "Product" }.freeze
@@ -173,9 +175,24 @@ module FiqAutomation
       when "open_version_over_live_bulk"
         steps << "Save Version (no bulk %, no filters)."
         steps << "Back on the live screen apply Conversion % → Custom #{scenario['live_bulk_percent']}% → Apply."
+        steps << "Open the saved version by its address (as a pasted link or a reload): FIQ must show \"You have unsaved work on the live screen\" naming the #{scenario['live_bulk_percent']}%, and open nothing."
+        steps << "Go back to the live screen: every row must still show #{scenario['live_bulk_percent']}%."
         steps << "Open the saved version from Saved versions; FIQ asks about the unsaved live work: press Discard."
         steps << "The version must show its saved values (not #{scenario['live_bulk_percent']}%) and its export must match it."
-        steps << "Go back to the live screen: it must show #{scenario['live_bulk_percent']}% again."
+        steps << "Go back to the live screen: Discard removed the live #{scenario['live_bulk_percent']}%, so every row must show 100%."
+        steps << "Set one row's Conv. % to #{scenario['live_row_edit_percent']}% (no bulk %), then open the saved version by its address: FIQ must show the \"unsaved work\" page naming 1 row edit, and open nothing."
+        steps << "Go back to the live screen: that row must still show #{scenario['live_row_edit_percent']}%."
+      when "save_from_stale_tab"
+        steps << "Open the live screen in tab A (100%, no row edits) and leave it open."
+        steps << "In a second tab, open the same screen, apply Conversion % → Custom #{scenario['other_tab_bulk_percent']}% → Apply, and set one row's Conv. % to #{scenario['other_tab_edit_percent']}%."
+        steps << "Back in tab A, without reloading, Save Version: FIQ must save nothing and say the live work changed in another tab or window."
+        steps << "In the second tab again, set the same row's Conv. % to #{scenario['other_tab_second_edit_percent']}%."
+        steps << "Back in tab A, without reloading, set that row's Conv. % to #{scenario['stale_tab_edit_percent']}%: FIQ must make no edit, reload the page and say the change was not made."
+        steps << "Tab A must then show #{scenario['other_tab_bulk_percent']}% and the #{scenario['other_tab_second_edit_percent']}% row. Save Version, then compare the version with the live screen and its export."
+      when "saved_list_by_quarter"
+        steps << "Save Version on the run's quarter (no bulk %, no filters)."
+        steps << "Open View Saved: it must start with \"<quarter> versions\" for that quarter, list the new version, and every version link must open on that quarter."
+        steps << "Switch the live screen to another quarter and open View Saved: the heading must name that quarter, the new version must not be listed, and every link must open on that quarter."
       end
       steps
     end

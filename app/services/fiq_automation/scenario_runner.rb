@@ -103,6 +103,8 @@ module FiqAutomation
                 when "version_strategy_switch" then version_strategy_switch
                 when "version_edit_resave" then version_edit_resave
                 when "open_version_over_live_bulk" then open_version_over_live_bulk
+                when "save_from_stale_tab" then save_from_stale_tab
+                when "saved_list_by_quarter" then saved_list_by_quarter
                 else raise Error, "Unknown scenario #{@scenario['focus'].inspect}."
                 end
       return outcome if outcome
@@ -186,6 +188,17 @@ module FiqAutomation
       @screen.choose_strategy(@combination.strategy)
 
       saved = save_version or return @save_outcome
+
+      # FIQ #3699: a version opened without a strategy in its address (the
+      # saved-versions list, a bookmark) opens on the button it was saved on,
+      # even when the live screen is on another button.
+      @screen.open_live(group: @combination.group, quarter_id: @quarter_id, strategy: other)
+      @screen.open_saved_by_address(group: @combination.group, quarter_id: @quarter_id, strategy: nil, filters: {},
+                                    version_name: saved["version_name"], history_id: saved["history_id"])
+      shown = (@screen.state["strategy"] || {})["form"]
+      check(checks.version_strategy("expectations: the version opens on the button it was saved on",
+                                    expected: @combination.strategy, shown: shown))
+
       open_version(saved, filters: @combination.filters, strategy: @combination.strategy)
       version = capture("version")
       check(checks.version_vs_live("version_vs_live", live: live, version: version))
@@ -234,15 +247,115 @@ module FiqAutomation
       saved = save_version or return @save_outcome
       @screen.open_live(group: @combination.group, quarter_id: @quarter_id, strategy: @combination.strategy)
       @screen.apply_bulk_percentage(@scenario["live_bulk_percent"])
+
+      # FIQ #3699 item 6: the version opened by its address (a pasted link, a
+      # reload) asks first and discards nothing.
+      by_address = @screen.open_saved_by_address(group: @combination.group, quarter_id: @quarter_id,
+                                                 strategy: @combination.strategy, filters: {},
+                                                 version_name: saved["version_name"], history_id: saved["history_id"])
+      check(checks.live_work_pending("expectations: a version opened by its address asks first",
+                                     outcome: by_address, expect_text: "#{@scenario['live_bulk_percent']}% bulk percentage"))
+      @screen.open_live(group: @combination.group, quarter_id: @quarter_id, strategy: @combination.strategy)
+      kept = capture("live_after_address")
+      check(checks.expectations("expectations: live bulk kept after the version was opened by its address",
+                                screen: kept, percent: @scenario["live_bulk_percent"]))
+
       prompt = @screen.open_saved_from_list(saved["version_name"], discard: true)
       (@checks_notes ||= {})["leave_prompt_shown"] = prompt
       version = capture("version")
       check_export("version_export", version)
       check(checks.version_vs_live("version_vs_live (live bulk not carried in)", live: live, version: version))
 
+      # Discard deletes the live work (FIQ 19255e4a, #3702): back on the live
+      # screen every row is at 100%, not at the live bulk %.
       @screen.open_live(group: @combination.group, quarter_id: @quarter_id, strategy: @combination.strategy)
       back = capture("live_after_version")
-      check(checks.expectations("expectations: live bulk kept after opening the version", screen: back, percent: @scenario["live_bulk_percent"]))
+      check(checks.expectations("expectations: live bulk discarded after opening the version", screen: back, percent: 100))
+
+      # FIQ #3699 item 6: row edits alone are unsaved work too. The version
+      # opened by its address asks first, names the row edit, and keeps it.
+      edit = @screen.edit_row(percent: @scenario["live_row_edit_percent"])
+      note_edit(edit, "percent")
+      only_edit = @screen.open_saved_by_address(group: @combination.group, quarter_id: @quarter_id,
+                                                strategy: @combination.strategy, filters: {},
+                                                version_name: saved["version_name"], history_id: saved["history_id"])
+      check(checks.live_work_pending("expectations: a version opened by its address asks first about a row edit",
+                                     outcome: only_edit, expect_text: "1 row edit"))
+      @screen.open_live(group: @combination.group, quarter_id: @quarter_id, strategy: @combination.strategy)
+      kept = capture("live_after_address_row_edit")
+      check(checks.expectations("expectations: live row edit kept after the version was opened by its address",
+                                screen: kept, percent: 100, rows: { edit["id"] => { "percent" => edit["percent"] } }))
+      nil
+    end
+
+    # FIQ #3699 item 5: tab A shows the live screen; tab B applies a bulk % and
+    # a row edit. Save Version in tab A, not reloaded, must save nothing and ask
+    # to reload. After the reload tab A shows tab B's work and saves it.
+    def save_from_stale_tab
+      prepare_live
+      live = capture("live")
+      return skipped_empty(live) if live["rows"].empty?
+
+      edit = nil
+      @screen.in_new_tab do
+        @screen.open_live(group: @combination.group, quarter_id: @quarter_id, strategy: @combination.strategy)
+        @screen.apply_bulk_percentage(@scenario["other_tab_bulk_percent"])
+        @screen_rows_before_edit = @screen.capture_rows["rows"]
+        edit = @screen.edit_row(percent: @scenario["other_tab_edit_percent"])
+      end
+      note_edit(edit, "percent")
+
+      name = "#{FiqAutomation.version_name(run_id: @run.id, seq: @combination.seq, strategy: @combination.strategy)}-stale"
+      stale = @screen.save_version(name: FiqAutomation::SAVE_NAME, version_name: name)
+      @extra_history_ids = Array(@extra_history_ids) + [ stale["history_id"] ] if stale["history_id"].present?
+      check(checks.save_refused("expectations: Save Version from the out-of-date tab is refused", saved: stale))
+
+      # The refused save reloaded tab A. The other tab changes the row again, so
+      # tab A is out of date once more, and its own row edit must be refused too.
+      @screen.in_new_tab do
+        @screen.open_live(group: @combination.group, quarter_id: @quarter_id, strategy: @combination.strategy)
+        @screen.edit_row(percent: @scenario["other_tab_second_edit_percent"], row_id: edit["id"])
+      end
+      refused = @screen.edit_row_expecting_reload(row_id: edit["id"], percent: @scenario["stale_tab_edit_percent"])
+      check(checks.change_refused("expectations: a row edit from the out-of-date tab is refused", outcome: refused))
+
+      @screen.open_live(group: @combination.group, quarter_id: @quarter_id, strategy: @combination.strategy)
+      reloaded = capture("live_after_reload")
+      check(checks.expectations("expectations: the other tab's work after reload", screen: reloaded,
+                                percent: @scenario["other_tab_bulk_percent"],
+                                rows: { edit["id"] => { "percent" => @scenario["other_tab_second_edit_percent"] } }))
+      check_export("live_export", reloaded)
+      save_and_compare(reloaded, filters: {})
+    end
+
+    # FIQ #3801: View Saved lists only the versions saved for the quarter the
+    # screen is on, under a "<quarter> versions" heading, and each version link
+    # opens the version on the quarter it was saved in. A version saved on the
+    # run's quarter is listed there and not on another quarter. The other
+    # quarter is only read: nothing is saved or reset there.
+    def saved_list_by_quarter
+      prepare_live
+      live = capture("live")
+      return skipped_empty(live) if live["rows"].empty?
+
+      check_export("live_export", live)
+      saved = save_version or return @save_outcome
+      @screen.open_live(group: @combination.group, quarter_id: @quarter_id, strategy: @combination.strategy)
+      check(checks.saved_list_by_quarter("expectations: View Saved on #{@run.quarter}",
+                                         list: @screen.saved_versions_list, quarter_name: @run.quarter,
+                                         quarter_id: @quarter_id, version: saved, listed: true))
+
+      other = @screen.quarter_options.find { |option| option["id"].present? && option["id"].to_s != @quarter_id.to_s }
+      if other.nil?
+        (@checks_notes ||= {})["other_quarter"] = "FIQ lists no other quarter for #{@combination.group}; only #{@run.quarter} was checked."
+        return nil
+      end
+
+      (@checks_notes ||= {})["other_quarter"] = other["name"]
+      @screen.open_live(group: @combination.group, quarter_id: other["id"], strategy: @combination.strategy)
+      check(checks.saved_list_by_quarter("expectations: View Saved on #{other['name']}",
+                                         list: @screen.saved_versions_list, quarter_name: other["name"],
+                                         quarter_id: other["id"], version: saved, listed: false))
       nil
     end
 

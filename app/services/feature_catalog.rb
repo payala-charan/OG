@@ -49,7 +49,8 @@ class FeatureCatalog
             Feature.new(id: "insurance_pref", name: "Insurance Preference Validator", icon: "fa-shield-alt", path_helper: :insurance_preference_validations_path, kind: "task", hint: "Biosimilar vs master plans"),
             Feature.new(id: "fat_validation", name: "FAT Auto Validation", icon: "fa-check-circle", path_helper: :fat_validations_path, kind: "task", hint: "Overview opportunity vs FAT"),
             Feature.new(id: "margin_report_validation", name: "Margin Report Validation", icon: "fa-not-equal", path_helper: :margin_report_validations_path, kind: "task", hint: "Staging vs production Margin Report"),
-            Feature.new(id: "cost_analytics_detail", name: "Cost Analytics Detail", icon: "fa-table", path_helper: :cost_analytics_details_path, kind: "task", hint: "Brand values checked against the database")
+            Feature.new(id: "cost_analytics_detail", name: "Cost Analytics Detail", icon: "fa-table", path_helper: :cost_analytics_details_path, kind: "task", hint: "Brand values checked against the database"),
+            Feature.new(id: "cost_analytics_comparison", name: "Cost Analytics Comparison", icon: "fa-not-equal", path_helper: :cost_analytics_comparisons_path, kind: "task", hint: "Staging vs production Cost Analytics")
           ]
         ),
         Category.new(

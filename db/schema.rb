@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.0].define(version: 2026_12_11_120000) do
+ActiveRecord::Schema[8.0].define(version: 2026_12_18_150000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_trgm"
@@ -139,31 +139,31 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_11_120000) do
     t.datetime "updated_at", null: false
   end
 
-  create_table "cost_analytics_validation_runs", force: :cascade do |t|
+  create_table "cost_analytics_comparison_runs", force: :cascade do |t|
     t.bigint "user_id"
     t.string "team_id", null: false
-    t.string "environment", null: false
     t.integer "status", default: 0, null: false
     t.boolean "visible", default: true, null: false
-    t.jsonb "extraction_details", default: {}, null: false
-    t.string "margin_file"
-    t.string "cost_file"
-    t.string "result_file"
+    t.string "staging_status", default: "pending", null: false
+    t.string "production_status", default: "pending", null: false
+    t.boolean "quarters_realigned", default: false, null: false
+    t.jsonb "details", default: {}, null: false
+    t.jsonb "summary", default: {}, null: false
     t.integer "total_groups", default: 0, null: false
+    t.integer "total_rows", default: 0, null: false
     t.integer "total_cells", default: 0, null: false
     t.integer "matched_cells", default: 0, null: false
-    t.integer "rounded_cells", default: 0, null: false
     t.integer "mismatched_cells", default: 0, null: false
-    t.integer "missing_cells", default: 0, null: false
-    t.jsonb "summary", default: {}, null: false
+    t.integer "staging_only_cells", default: 0, null: false
+    t.integer "production_only_cells", default: 0, null: false
+    t.string "result_file"
     t.string "progress_message"
     t.text "error_message"
     t.datetime "started_at"
     t.datetime "completed_at"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
-    t.index ["user_id", "created_at"], name: "index_cost_analytics_validation_runs_on_user_id_and_created_at"
-    t.index ["user_id"], name: "index_cost_analytics_validation_runs_on_user_id"
+    t.index ["user_id"], name: "index_cost_analytics_comparison_runs_on_user_id"
   end
 
   create_table "cost_analytics_detail_runs", force: :cascade do |t|
@@ -193,6 +193,33 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_11_120000) do
     t.datetime "validated_at"
     t.index ["user_id", "created_at"], name: "index_cost_analytics_detail_runs_on_user_id_and_created_at"
     t.index ["user_id"], name: "index_cost_analytics_detail_runs_on_user_id"
+  end
+
+  create_table "cost_analytics_validation_runs", force: :cascade do |t|
+    t.bigint "user_id"
+    t.string "team_id", null: false
+    t.string "environment", null: false
+    t.integer "status", default: 0, null: false
+    t.boolean "visible", default: true, null: false
+    t.jsonb "extraction_details", default: {}, null: false
+    t.string "margin_file"
+    t.string "cost_file"
+    t.string "result_file"
+    t.integer "total_groups", default: 0, null: false
+    t.integer "total_cells", default: 0, null: false
+    t.integer "matched_cells", default: 0, null: false
+    t.integer "rounded_cells", default: 0, null: false
+    t.integer "mismatched_cells", default: 0, null: false
+    t.integer "missing_cells", default: 0, null: false
+    t.jsonb "summary", default: {}, null: false
+    t.string "progress_message"
+    t.text "error_message"
+    t.datetime "started_at"
+    t.datetime "completed_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["user_id", "created_at"], name: "index_cost_analytics_validation_runs_on_user_id_and_created_at"
+    t.index ["user_id"], name: "index_cost_analytics_validation_runs_on_user_id"
   end
 
   create_table "daily_tasks", force: :cascade do |t|
@@ -240,7 +267,6 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_11_120000) do
     t.index ["file_name"], name: "index_excel_records_on_file_name"
   end
 
-  # database_transfer:table:facilities
   create_table "facilities", force: :cascade do |t|
     t.bigint "purchase_history_id"
     t.string "facility_id"
@@ -254,7 +280,6 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_11_120000) do
     t.index ["purchase_history_id"], name: "index_facilities_on_purchase_history_id"
   end
 
-  # /database_transfer:table:facilities
   create_table "fat_validation_results", force: :cascade do |t|
     t.bigint "fat_validation_run_id", null: false
     t.string "generic_group"
@@ -552,44 +577,9 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_11_120000) do
     t.index ["utilization_report_id", "status"], name: "index_invoice_conversions_legacy_system_status", unique: true, where: "((user_id IS NULL) AND (conversion_type IS NULL))"
     t.index ["utilization_report_id", "user_id", "status", "conversion_type", "percentage_basis"], name: "index_invoice_conversions_user_status_type", unique: true, where: "((user_id IS NOT NULL) AND (conversion_type IS NOT NULL))"
     t.index ["utilization_report_id", "user_id", "status"], name: "index_invoice_conversions_legacy_user_status", unique: true, where: "((user_id IS NOT NULL) AND (conversion_type IS NULL))"
-  end
-
-  # database_transfer:table:invoice_conversions
-  create_table "invoice_conversions", force: :cascade do |t|
-    t.integer "utilization_report_id"
-    t.string "conversion_product"
-    t.integer "conversion_percentage"
-    t.float "conversion_product_cost_per_unit"
-    t.float "conversion_product_total_cost"
-    t.float "conversion_product_total_insurance_payment"
-    t.float "conversion_product_total_margin"
-    t.float "conversion_product_percent_margin"
-    t.float "blended_conversion_cost_per_unit"
-    t.float "blended_conversion_total_margin"
-    t.float "blended_conversion_percent_margin"
-    t.float "blended_conversion_cost_difference"
-    t.float "blended_conversion_margin_difference"
-    t.float "blended_conversion_percent_margin_difference"
-    t.datetime "created_at", null: false
-    t.datetime "updated_at", null: false
-    t.string "user_id"
-    t.string "team_id"
-    t.string "converted_to"
-    t.string "status", default: "individual", null: false
-    t.string "conversion_type"
-    t.string "percentage_basis", default: "", null: false
-    t.index ["status"], name: "index_invoice_conversions_on_status"
-    t.index ["team_id"], name: "index_invoice_conversions_on_team_id"
-    t.index ["user_id", "team_id", "conversion_type"], name: "index_invoice_conversions_user_team_percentage", where: "((conversion_type)::text = 'percentage'::text)"
-    t.index ["user_id"], name: "index_invoice_conversions_on_user_id"
-    t.index ["utilization_report_id", "status", "conversion_type"], name: "index_invoice_conversions_system_status_type", unique: true, where: "((user_id IS NULL) AND (conversion_type IS NOT NULL))"
-    t.index ["utilization_report_id", "status"], name: "index_invoice_conversions_legacy_system_status", unique: true, where: "((user_id IS NULL) AND (conversion_type IS NULL))"
-    t.index ["utilization_report_id", "user_id", "status", "conversion_type", "percentage_basis"], name: "index_invoice_conversions_user_status_type", unique: true, where: "((user_id IS NOT NULL) AND (conversion_type IS NOT NULL))"
-    t.index ["utilization_report_id", "user_id", "status"], name: "index_invoice_conversions_legacy_user_status", unique: true, where: "((user_id IS NOT NULL) AND (conversion_type IS NULL))"
     t.index ["utilization_report_id"], name: "idx_invoice_conversions_utilization_report"
   end
 
-  # /database_transfer:table:invoice_conversions
   create_table "kettering_insurances", force: :cascade do |t|
     t.string "generic_name_group"
     t.string "brand_name"
@@ -654,23 +644,6 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_11_120000) do
     t.index ["utilization_report_id"], name: "index_ndc_codes_on_utilization_report_id"
   end
 
-  # database_transfer:table:ndc_codes
-  create_table "ndc_codes", force: :cascade do |t|
-    t.bigint "utilization_report_id", null: false
-    t.string "ndc_code", null: false
-    t.string "strength"
-    t.string "package_size"
-    t.string "package_description"
-    t.string "brand_name"
-    t.string "generic_name"
-    t.string "package_unit"
-    t.datetime "created_at", null: false
-    t.datetime "updated_at", null: false
-    t.index ["ndc_code"], name: "index_ndc_codes_on_ndc_code"
-    t.index ["utilization_report_id"], name: "index_ndc_codes_on_utilization_report_id"
-  end
-
-  # /database_transfer:table:ndc_codes
   create_table "ndc_results", force: :cascade do |t|
     t.string "ndc_code"
     t.float "result_value"
@@ -810,27 +783,12 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_11_120000) do
     t.float "insurance_factor"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
-    t.index ["benefit_plan_name"], name: "index_primary_payors_on_benefit_plan_name"
-    t.index ["primary_payor_name"], name: "index_primary_payors_on_primary_payor_name"
-    t.index ["utilization_report_id"], name: "index_primary_payors_on_utilization_report_id"
-  end
-
-  # database_transfer:table:primary_payors
-  create_table "primary_payors", force: :cascade do |t|
-    t.bigint "utilization_report_id", null: false
-    t.string "primary_payor_name", null: false
-    t.string "benefit_plan_name"
-    t.float "insurance_factor"
-    t.datetime "created_at", null: false
-    t.datetime "updated_at", null: false
     t.index "lower(TRIM(BOTH FROM benefit_plan_name)) gin_trgm_ops", name: "idx_primary_payors_plan_trgm", using: :gin
     t.index ["benefit_plan_name"], name: "index_primary_payors_on_benefit_plan_name"
     t.index ["primary_payor_name"], name: "index_primary_payors_on_primary_payor_name"
     t.index ["utilization_report_id"], name: "index_primary_payors_on_utilization_report_id"
   end
 
-  # /database_transfer:table:primary_payors
-  # database_transfer:table:product_details
   create_table "product_details", force: :cascade do |t|
     t.bigint "purchase_history_id"
     t.string "generic_name"
@@ -846,7 +804,6 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_11_120000) do
     t.index ["purchase_history_id"], name: "index_product_details_on_purchase_history_id"
   end
 
-  # /database_transfer:table:product_details
   create_table "product_preference_records", force: :cascade do |t|
     t.jsonb "data", default: {}
     t.integer "user_id"
@@ -869,7 +826,6 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_11_120000) do
     t.datetime "updated_at", null: false
   end
 
-  # database_transfer:table:purchase_histories
   create_table "purchase_histories", force: :cascade do |t|
     t.string "wholesaler_purchase_type"
     t.string "wholesaler_account_attribute"
@@ -914,8 +870,6 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_11_120000) do
     t.index ["wholesaler_purchase_type"], name: "index_purchase_histories_on_wholesaler_purchase_type"
   end
 
-  # /database_transfer:table:purchase_histories
-  # database_transfer:table:purchase_metrics
   create_table "purchase_metrics", force: :cascade do |t|
     t.bigint "purchase_history_id"
     t.integer "on_contract_units"
@@ -949,7 +903,6 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_11_120000) do
     t.index ["purchase_history_id"], name: "index_purchase_metrics_on_purchase_history_id"
   end
 
-  # /database_transfer:table:purchase_metrics
   create_table "ranking_records", force: :cascade do |t|
     t.json "data"
     t.integer "user_id"
@@ -1003,29 +956,6 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_11_120000) do
     t.datetime "updated_at", null: false
   end
 
-  create_table "test_invoice_conversions", id: :serial, force: :cascade do |t|
-    t.integer "utilization_report_id", null: false
-    t.string "conversion_product"
-    t.integer "conversion_percentage"
-    t.float "conversion_product_cost_per_unit"
-    t.float "conversion_product_total_cost"
-    t.float "conversion_product_total_insurance_payment"
-    t.float "conversion_product_total_margin"
-    t.float "conversion_product_percent_margin"
-    t.float "blended_conversion_cost_per_unit"
-    t.float "blended_conversion_total_margin"
-    t.float "blended_conversion_percent_margin"
-    t.float "blended_conversion_cost_difference"
-    t.float "blended_conversion_margin_difference"
-    t.float "blended_conversion_percent_margin_difference"
-    t.datetime "created_at", precision: nil, default: -> { "now()" }, null: false
-    t.datetime "updated_at", precision: nil, default: -> { "now()" }, null: false
-    t.string "source_brand_name"
-    t.string "source_generic_name"
-
-    t.unique_constraint ["utilization_report_id"], name: "test_invoice_conversions_utilization_report_id_key"
-  end
-
   create_table "uploaded_files", force: :cascade do |t|
     t.string "file_name"
     t.string "quarter"
@@ -1061,95 +991,6 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_11_120000) do
     t.index ["utilization_report_id"], name: "index_utilization_orders_on_utilization_report_id"
   end
 
-  # database_transfer:table:utilization_orders
-  create_table "utilization_orders", force: :cascade do |t|
-    t.bigint "utilization_report_id", null: false
-    t.datetime "order_date_time", precision: nil
-    t.string "order_status"
-    t.string "order_id"
-    t.string "order_name"
-    t.text "order_description"
-    t.datetime "created_at", null: false
-    t.datetime "updated_at", null: false
-    t.index ["order_id"], name: "index_utilization_orders_on_order_id"
-    t.index ["utilization_report_id"], name: "index_utilization_orders_on_utilization_report_id"
-  end
-
-  # /database_transfer:table:utilization_orders
-  create_table "utilization_reports", force: :cascade do |t|
-    t.string "ordering_mode"
-    t.string "medication_id"
-    t.integer "order_line"
-    t.string "administered_quantity"
-    t.string "administered_qty_unit"
-    t.string "hcpcs_code"
-    t.string "financial_class"
-    t.string "administration_department"
-    t.string "hospital_name"
-    t.string "generic_name_group"
-    t.string "cms_payment_per_unit"
-    t.string "price_without_cost_dist_minus"
-    t.datetime "created_at", null: false
-    t.datetime "updated_at", null: false
-    t.string "har"
-    t.string "csn"
-    t.string "mrn"
-    t.integer "patient_age"
-    t.string "description"
-    t.string "display_name"
-    t.datetime "administration_instant"
-    t.string "principal_dx"
-    t.string "diagnosis_two"
-    t.string "diagnosis_three"
-    t.string "diagnosis_four"
-    t.string "prescribing_provider_nm"
-    t.string "order_department"
-    t.string "dispense_department"
-    t.string "hospital_group"
-    t.string "extracted_brand_name"
-    t.string "health_system"
-    t.string "mar_action"
-    t.string "qty_unit_name"
-    t.string "pack_desc"
-    t.string "charge_type"
-    t.string "charge_class"
-    t.string "primary_dx"
-    t.string "quantity"
-    t.float "cms_asp"
-    t.float "insurance_payment_per_dose"
-    t.float "total_margin"
-    t.float "percent_margin"
-    t.string "data_month"
-    t.string "reimbursement"
-    t.string "quarter"
-    t.float "charge"
-    t.string "admin_amount"
-    t.string "admin_unit"
-    t.float "total_units"
-    t.float "actual_reimbursement"
-    t.float "units"
-    t.string "category"
-    t.integer "accounting_period_id"
-    t.bigint "reimbursement_id"
-    t.string "team_id"
-    t.float "cost_per_unit_three_forty_b"
-    t.float "cms_total_units"
-    t.string "converted_to"
-    t.float "actual_price"
-    t.float "reimbursement_per_package"
-    t.string "insurance_class"
-    t.index ["extracted_brand_name"], name: "index_utilization_reports_on_extracted_brand_name"
-    t.index ["generic_name_group"], name: "index_utilization_reports_on_generic_name_group"
-    t.index ["hospital_name", "generic_name_group"], name: "idx_inv_on_hosp_gen_grp"
-    t.index ["hospital_name"], name: "index_utilization_reports_on_hospital_name"
-    t.index ["reimbursement_id"], name: "index_utilization_reports_on_reimbursement_id"
-    t.index ["team_id", "accounting_period_id", "category", "generic_name_group"], name: "idx_util_reports_team_period_category_group"
-    t.index ["team_id", "generic_name_group", "category"], name: "idx_util_reports_team_group_category"
-    t.index ["team_id", "hospital_name"], name: "idx_util_reports_team_hospital_uncategorized", where: "(category IS NULL)"
-    t.index ["team_id"], name: "index_utilization_reports_on_team_id"
-  end
-
-  # database_transfer:table:utilization_reports
   create_table "utilization_reports", force: :cascade do |t|
     t.string "ordering_mode"
     t.string "medication_id"
@@ -1235,7 +1076,6 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_11_120000) do
     t.index ["team_id"], name: "index_utilization_reports_on_team_id"
   end
 
-  # /database_transfer:table:utilization_reports
   create_table "validation_records", force: :cascade do |t|
     t.json "data"
     t.datetime "created_at", null: false
@@ -1256,12 +1096,11 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_11_120000) do
   add_foreign_key "active_storage_variant_records", "active_storage_blobs", column: "blob_id"
   add_foreign_key "automation_batch_items", "automation_batches"
   add_foreign_key "automation_batches", "automation_schedules"
+  add_foreign_key "cost_analytics_comparison_runs", "users"
   add_foreign_key "cost_analytics_detail_runs", "users"
   add_foreign_key "cost_analytics_validation_runs", "users"
   add_foreign_key "daily_tasks", "users", on_delete: :cascade
-  # database_transfer:foreign_key:facilities
   add_foreign_key "facilities", "purchase_histories"
-  # /database_transfer:foreign_key:facilities
   add_foreign_key "fat_validation_results", "fat_validation_runs"
   add_foreign_key "fat_validation_runs", "users"
   add_foreign_key "fiq_automation_combinations", "fiq_automation_runs", column: "run_id"
@@ -1279,19 +1118,9 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_11_120000) do
   add_foreign_key "insurance_preference_validation_runs", "users"
   add_foreign_key "insurances", "payors"
   add_foreign_key "margin_report_validation_runs", "users"
-  # database_transfer:foreign_key:ndc_codes
   add_foreign_key "ndc_codes", "utilization_reports"
-  # /database_transfer:foreign_key:ndc_codes
-  # database_transfer:foreign_key:primary_payors
   add_foreign_key "primary_payors", "utilization_reports"
-  # /database_transfer:foreign_key:primary_payors
-  # database_transfer:foreign_key:utilization_orders
-  # database_transfer:foreign_key:product_details
   add_foreign_key "product_details", "purchase_histories"
-  # /database_transfer:foreign_key:product_details
-  # database_transfer:foreign_key:purchase_metrics
   add_foreign_key "purchase_metrics", "purchase_histories"
-  # /database_transfer:foreign_key:purchase_metrics
   add_foreign_key "utilization_orders", "utilization_reports"
-  # /database_transfer:foreign_key:utilization_orders
 end
